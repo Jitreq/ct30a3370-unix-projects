@@ -48,3 +48,32 @@ target("reverse")
     add_defines("_GNU_SOURCE")
     set_targetdir("build")
     add_test_suite("P1-Warmup")
+
+task("test-valgrind")
+    set_menu {
+        usage = "xmake test-valgrind",
+    }
+    on_run(function ()
+        local root = os.projectdir()
+        local valgrind_dir = path.join(root, "build", "valgrind")
+        local reverse_wrapper = path.join(valgrind_dir, "reverse")
+        local reverse_binary = path.join(root, "build", "reverse")
+
+        os.execv("xmake", {"-r"}, {curdir = root})
+        if not os.isdir(valgrind_dir) then
+            os.mkdir(valgrind_dir)
+        end
+        io.writefile(reverse_wrapper, string.format([[
+#!/bin/sh
+exec valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=all --child-silent-after-fork=yes -- %s "$@"
+]], reverse_binary))
+        os.execv("chmod", {"+x", reverse_wrapper})
+        local envs = {
+            BINARY_PATH = reverse_wrapper,
+        }
+        os.execv("bats", {path.join(root, "P1-Warmup", "bats")}, {
+            try = true,
+            curdir = root,
+            envs = envs,
+        })
+    end)
