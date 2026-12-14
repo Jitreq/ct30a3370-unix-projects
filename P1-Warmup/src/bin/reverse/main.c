@@ -23,6 +23,9 @@ static FILE *open_input(const Options *opts) {
     }
     /* fopen succeeds on directories, but reading them fails. */
     if (fstat(fileno(input), &info) != 0 || S_ISDIR(info.st_mode)) {
+        if (input != stdin) {
+            (void)fclose(input);
+        }
         fatal_read();
     }
     return input;
@@ -93,10 +96,14 @@ static off_t prepare_input(FILE **input_ptr) {
     return size;
 }
 
-static void finish_stream(FILE *output) {
+static void finish_stream(FILE *input, FILE *output) {
+    assert(input != NULL);
     assert(output != NULL);
     if (fflush(output) != 0) {
         fatal_write();
+    }
+    if (input != stdin) {
+        (void)fclose(input);
     }
     if (output != stdout) {
         (void)fclose(output);
@@ -116,12 +123,13 @@ int main(int argc, char *argv[]) {
         if (opts.input != NULL && stat(opts.input, &input_info) == 0 &&
             stat(opts.output, &output_info) == 0 && input_info.st_dev == output_info.st_dev &&
             input_info.st_ino == output_info.st_ino) {
+            (void)fclose(input);
             fatal_same_file();
         }
     }
     output = open_output(&opts);
     size = prepare_input(&input);
     reverse_stream(input, output, size);
-    finish_stream(output);
+    finish_stream(input, output);
     return SUCCESS;
 }
