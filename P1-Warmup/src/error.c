@@ -2,15 +2,18 @@
 
 #include "codes.h"
 
+#include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 [[noreturn]] void fatal_usage(const char *program) {
+    assert(program != NULL);
     (void)fprintf(stderr, "usage: %s <input> <output>\n", program);
     exit((int)ERROR_INVALID_ARGUMENTS);
 }
 
 [[noreturn]] void fatal_open(const char *path) {
+    assert(path != NULL);
     (void)fprintf(stderr, "error: cannot open file '%s'\n", path);
     exit((int)ERROR_FILE_NOT_FOUND);
 }

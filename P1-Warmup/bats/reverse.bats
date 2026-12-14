@@ -70,6 +70,19 @@ load test_helper
     cmp "$TMP/out.txt" "$TMP/expected.txt"
 }
 
+@test "reports an input file that cannot be opened" {
+    run "$BIN" "$TMP/missing.txt"
+    [ "$status" -eq 1 ]
+    [ "$output" = "error: cannot open file '$TMP/missing.txt'" ]
+}
+
+@test "writes error messages to stderr" {
+    run bash -c '"$1" "$2" > "$3" 2> "$4"' _ "$BIN" "$TMP/missing.txt" "$TMP/out.txt" "$TMP/err.txt"
+    [ "$status" -eq 1 ]
+    [ ! -s "$TMP/out.txt" ]
+    [ "$(cat "$TMP/err.txt")" = "error: cannot open file '$TMP/missing.txt'" ]
+}
+
 @test "preserves binary data including NUL bytes" {
     printf 'a\0b\nc\0d\n' > "$TMP/in.bin"
     printf 'c\0d\na\0b\n' > "$TMP/expected.bin"
@@ -83,6 +96,12 @@ load test_helper
     run "$BIN" "$TMP"
     [ "$status" -eq 1 ]
     [ "$output" = "error: failed to read input" ]
+}
+
+@test "rejects more than two arguments" {
+    run "$BIN" a b c
+    [ "$status" -eq 1 ]
+    [ "$output" = "usage: reverse <input> <output>" ]
 }
 
 @test "rejects identical input and output files without truncating" {

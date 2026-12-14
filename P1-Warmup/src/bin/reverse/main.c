@@ -10,6 +10,38 @@
 
 enum { SPOOL_BLOCK_SIZE = 64 * 1024 };
 
+static FILE *open_input(const Options *opts) {
+    FILE *input = stdin;
+    struct stat info;
+
+    assert(opts != NULL);
+    if (opts->input != NULL) {
+        input = fopen(opts->input, "r");
+        if (input == NULL) {
+            fatal_open(opts->input);
+        }
+    }
+    /* fopen succeeds on directories, but reading them fails. */
+    if (fstat(fileno(input), &info) != 0 || S_ISDIR(info.st_mode)) {
+        fatal_read();
+    }
+    return input;
+}
+
+static FILE *open_output(const Options *opts) {
+    FILE *output;
+
+    assert(opts != NULL);
+    if (opts->output == NULL) {
+        return stdout;
+    }
+    output = fopen(opts->output, "w");
+    if (output == NULL) {
+        fatal_open(opts->output);
+    }
+    return output;
+}
+
 /* Pipes and terminals are spooled to an anonymous temp file first. */
 static off_t prepare_input(FILE **input_ptr) {
     FILE *input;
@@ -73,33 +105,21 @@ static void finish_stream(FILE *output) {
 
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "reverse");
-    FILE *input = stdin;
-    FILE *output = stdout;
+    FILE *input;
+    FILE *output;
     struct stat input_info;
     struct stat output_info;
     off_t size;
 
-    if (opts.input != NULL) {
-        input = fopen(opts.input, "r");
-        if (input == NULL) {
-            fatal_open(opts.input);
-        }
-    }
-    /* fopen succeeds on directories, but reading them fails. */
-    if (fstat(fileno(input), &input_info) != 0 || S_ISDIR(input_info.st_mode)) {
-        fatal_read();
-    }
+    input = open_input(&opts);
     if (opts.output != NULL) {
         if (opts.input != NULL && stat(opts.input, &input_info) == 0 &&
             stat(opts.output, &output_info) == 0 && input_info.st_dev == output_info.st_dev &&
             input_info.st_ino == output_info.st_ino) {
             fatal_same_file();
         }
-        output = fopen(opts.output, "w");
-        if (output == NULL) {
-            fatal_open(opts.output);
-        }
     }
+    output = open_output(&opts);
     size = prepare_input(&input);
     reverse_stream(input, output, size);
     finish_stream(output);
