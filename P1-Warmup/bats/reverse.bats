@@ -78,3 +78,11 @@ load test_helper
     run cmp "$TMP/out.bin" "$TMP/expected.bin"
     [ "$status" -eq 0 ]
 }
+
+@test "rejects identical input and output files without truncating" {
+    printf 'keep me\n' > "$TMP/file.txt"
+    run "$BIN" "$TMP/file.txt" "$TMP/file.txt"
+    [ "$status" -eq 1 ]
+    [ "$output" = "Input and output file must differ" ]
+    [ "$(cat "$TMP/file.txt")" = "keep me" ]
+}

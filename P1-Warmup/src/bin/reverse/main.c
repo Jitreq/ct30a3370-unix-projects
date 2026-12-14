@@ -5,6 +5,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 
 enum { SPOOL_BLOCK_SIZE = 64 * 1024 };
@@ -74,6 +75,8 @@ int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "reverse");
     FILE *input = stdin;
     FILE *output = stdout;
+    struct stat input_info;
+    struct stat output_info;
     off_t size;
 
     if (opts.input != NULL) {
@@ -83,6 +86,11 @@ int main(int argc, char *argv[]) {
         }
     }
     if (opts.output != NULL) {
+        if (opts.input != NULL && stat(opts.input, &input_info) == 0 &&
+            stat(opts.output, &output_info) == 0 && input_info.st_dev == output_info.st_dev &&
+            input_info.st_ino == output_info.st_ino) {
+            fatal_same_file();
+        }
         output = fopen(opts.output, "w");
         if (output == NULL) {
             fatal_open(opts.output);
