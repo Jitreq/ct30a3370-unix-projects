@@ -41,9 +41,9 @@ static void copy_range(FILE *input, off_t start, FILE *output, off_t end) {
     }
 }
 
-/* Emit lines from a seekable input in reverse using a fixed 64 KiB buffer. */
+/* Emit lines from a seekable input in reverse with a fixed 64 KiB buffer. */
 void reverse_stream(FILE *input, FILE *output, off_t size) {
-    unsigned char buffer[BLOCK_SIZE + 1];
+    unsigned char buffer[BLOCK_SIZE];
     off_t end = size;
     off_t block_start;
     size_t pos;
@@ -61,7 +61,6 @@ void reverse_stream(FILE *input, FILE *output, off_t size) {
 
     while (end > 0) {
         size_t search = pos;
-        unsigned char saved = 0;
         unsigned char *newline;
         off_t line_start;
 
@@ -69,14 +68,7 @@ void reverse_stream(FILE *input, FILE *output, off_t size) {
         if (line_end == NO_LINE_END && search > 0 && buffer[search - 1] == '\n') {
             search--;
         }
-        if (search < pos) {
-            saved = buffer[search];
-        }
-        buffer[search] = '\0';
-        newline = (unsigned char *)strrchr((char *)buffer, '\n');
-        if (search < pos) {
-            buffer[search] = saved;
-        }
+        newline = memrchr(buffer, '\n', search);
         if (newline != NULL) {
             size_t index = (size_t)(newline - buffer);
 

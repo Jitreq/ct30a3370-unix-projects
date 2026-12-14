@@ -69,3 +69,12 @@ load test_helper
 
     cmp "$TMP/out.txt" "$TMP/expected.txt"
 }
+
+@test "preserves binary data including NUL bytes" {
+    printf 'a\0b\nc\0d\n' > "$TMP/in.bin"
+    printf 'c\0d\na\0b\n' > "$TMP/expected.bin"
+    run "$BIN" "$TMP/in.bin" "$TMP/out.bin"
+    [ "$status" -eq 0 ]
+    run cmp "$TMP/out.bin" "$TMP/expected.bin"
+    [ "$status" -eq 0 ]
+}
