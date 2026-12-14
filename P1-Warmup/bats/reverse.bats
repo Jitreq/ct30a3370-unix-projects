@@ -2,6 +2,12 @@
 
 load test_helper
 
+@test "reverses lines read from stdin" {
+    run bash -c "printf 'one\ntwo\nthree\n' | '$BIN'"
+    [ "$status" -eq 0 ]
+    [ "$output" = $'three\ntwo\none' ]
+}
+
 @test "reverses a file to stdout" {
     printf 'alpha\nbeta\ngamma\n' > "$TMP/in.txt"
     run "$BIN" "$TMP/in.txt"
