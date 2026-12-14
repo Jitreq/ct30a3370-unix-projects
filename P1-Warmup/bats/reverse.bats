@@ -29,3 +29,31 @@ load test_helper
     [ "$status" -eq 0 ]
     [ -z "$output" ]
 }
+
+@test "handles a very long line" {
+    head -c 20000 /dev/zero | tr '\0' 'x' > "$TMP/long.txt"
+    printf '\n' >> "$TMP/long.txt"
+    run "$BIN" "$TMP/long.txt"
+    [ "$status" -eq 0 ]
+    [ "${#output}" -eq 20000 ]
+}
+
+@test "reverses a multi-line file" {
+    local i
+    for i in $(seq 1 2000); do
+        printf 'line %s\n' "$i"
+    done > "$TMP/many.txt"
+    run "$BIN" "$TMP/many.txt"
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "line 2000" ]
+    [ "${lines[1999]}" = "line 1" ]
+}
+
+@test "reverses a file larger than the prefetch block" {
+    seq 1 300000 > "$TMP/large.txt"
+    tac "$TMP/large.txt" > "$TMP/expected.txt"
+
+    "$BIN" "$TMP/large.txt" > "$TMP/out.txt"
+
+    cmp "$TMP/out.txt" "$TMP/expected.txt"
+}
