@@ -24,9 +24,10 @@ static void write_bytes(FILE *output, const void *data, size_t size) {
     }
 }
 
-/* Emit lines from one block of a seekable input in reverse. */
+/* Emit lines from a seekable input in reverse using a fixed 64 KiB buffer. */
 void reverse_stream(FILE *input, FILE *output, off_t size) {
     unsigned char buffer[BLOCK_SIZE + 1];
+    off_t end = size;
     off_t block_start;
     size_t pos;
 
@@ -39,11 +40,13 @@ void reverse_stream(FILE *input, FILE *output, off_t size) {
     if (!read_at(input, buffer, pos, block_start)) {
         fatal_read();
     }
-    while (pos > 0) {
+
+    while (end > 0) {
         size_t search = pos;
         unsigned char saved = 0;
         unsigned char *newline;
         size_t index;
+        off_t line_start;
 
         if (buffer[search - 1] == '\n') {
             search--;
@@ -58,11 +61,27 @@ void reverse_stream(FILE *input, FILE *output, off_t size) {
         }
         if (newline != NULL) {
             index = (size_t)(newline - buffer);
+            line_start = block_start + (off_t)index + 1;
             write_bytes(output, buffer + index + 1, pos - (index + 1));
-            pos = index + 1;
+            end = line_start;
+            pos = (size_t)(line_start - block_start);
             continue;
         }
-        write_bytes(output, buffer, pos);
-        pos = 0;
+        if (block_start == 0) {
+            write_bytes(output, buffer, pos);
+            end = 0;
+            continue;
+        }
+        {
+            off_t next_end = block_start;
+            size_t needed = next_end > (off_t)BLOCK_SIZE ? (size_t)BLOCK_SIZE : (size_t)next_end;
+
+            /* Load the previous block and keep looking. */
+            block_start = next_end - (off_t)needed;
+            if (!read_at(input, buffer, needed, block_start)) {
+                fatal_read();
+            }
+            pos = needed;
+        }
     }
 }

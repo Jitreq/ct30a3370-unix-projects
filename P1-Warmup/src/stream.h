@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <sys/types.h>
 
-/* Emit lines from a single 64 KiB block in reverse. */
+/* Emit lines from a seekable stream in reverse using fixed 64 KiB blocks. */
 void reverse_stream(FILE *input, FILE *output, off_t size);
 
 #endif // STREAM_H
