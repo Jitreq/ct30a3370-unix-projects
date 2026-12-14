@@ -24,6 +24,8 @@ static off_t prepare_input(FILE **input_ptr) {
     if (size >= 0) {
         return size;
     }
+    /* The failed seek may have set stdio's error flag. */
+    clearerr(input);
     spool = tmpfile();
     if (spool == NULL) {
         fatal_temp();
