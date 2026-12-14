@@ -30,6 +30,18 @@ load test_helper
     [ -z "$output" ]
 }
 
+@test "missing trailing newline matches tac behavior" {
+    run bash -c "printf 'a\nb' | '$BIN'"
+    [ "$status" -eq 0 ]
+    [ "$output" = "ba" ]
+}
+
+@test "blank lines inside the input are preserved" {
+    run bash -c "printf 'x\n\ny\n' | '$BIN'"
+    [ "$status" -eq 0 ]
+    [ "$output" = $'y\n\nx' ]
+}
+
 @test "handles a very long line" {
     head -c 20000 /dev/zero | tr '\0' 'x' > "$TMP/long.txt"
     printf '\n' >> "$TMP/long.txt"

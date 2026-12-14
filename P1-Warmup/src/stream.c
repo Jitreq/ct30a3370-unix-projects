@@ -84,9 +84,6 @@ void reverse_stream(FILE *input, FILE *output, off_t size) {
             if (line_end == NO_LINE_END) {
                 /* Complete line already sits in this block. */
                 write_bytes(output, buffer + index + 1, pos - (index + 1));
-                if (end == size && pos > 0 && buffer[pos - 1] != '\n') {
-                    write_bytes(output, "\n", 1);
-                }
             } else {
                 /* Line started in a later block; copy the full range forward. */
                 copy_range(input, line_start, output, line_end);
