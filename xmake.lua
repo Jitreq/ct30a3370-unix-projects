@@ -71,9 +71,12 @@ exec valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-ki
         local envs = {
             BINARY_PATH = reverse_wrapper,
         }
-        os.execv("bats", {path.join(root, "P1-Warmup", "bats")}, {
+        local ok = os.execv("bats", {path.join(root, "P1-Warmup", "bats")}, {
             try = true,
             curdir = root,
             envs = envs,
         })
+        if ok ~= 0 then
+            os.raise(string.format("bats failed with exit code %d", ok))
+        end
     end)
