@@ -2,8 +2,7 @@
 
 ## Overview
 
-Small C23 systems projects built with clang and xmake. Each project lives in its own
-top-level directory.
+Small C23 systems projects built with clang and xmake, each in its own top-level directory.
 
 ## Tooling
 
@@ -15,6 +14,8 @@ devcontainer exec --workspace-folder <repo> <cmd>
 ```
 
 Do not invoke host clang, clang-format, xmake, bats, valgrind, or equivalent tools.
+Inside the container, `xmake` builds targets, `xmake test` runs the bats suites, and
+`xmake test-valgrind` runs the suites through valgrind wrappers in `build/valgrind/`.
 
 ## Layout
 
