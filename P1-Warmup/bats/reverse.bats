@@ -79,6 +79,12 @@ load test_helper
     [ "$status" -eq 0 ]
 }
 
+@test "reports a read error on directory input" {
+    run "$BIN" "$TMP"
+    [ "$status" -eq 1 ]
+    [ "$output" = "error: failed to read input" ]
+}
+
 @test "rejects identical input and output files without truncating" {
     printf 'keep me\n' > "$TMP/file.txt"
     run "$BIN" "$TMP/file.txt" "$TMP/file.txt"

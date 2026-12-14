@@ -85,6 +85,10 @@ int main(int argc, char *argv[]) {
             fatal_open(opts.input);
         }
     }
+    /* fopen succeeds on directories, but reading them fails. */
+    if (fstat(fileno(input), &input_info) != 0 || S_ISDIR(input_info.st_mode)) {
+        fatal_read();
+    }
     if (opts.output != NULL) {
         if (opts.input != NULL && stat(opts.input, &input_info) == 0 &&
             stat(opts.output, &output_info) == 0 && input_info.st_dev == output_info.st_dev &&
