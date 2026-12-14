@@ -24,9 +24,26 @@ rule("project.c")
         target:set("toolset.ld", "clang")
     end)
 
+local function add_test_suite(module)
+    add_tests("bats")
+    on_test(function (target, opt)
+        local root = os.projectdir()
+        local envs = {
+            BINARY_PATH = path.absolute(target:targetfile()),
+        }
+        local ok = os.execv("bats", {path.join(module, "bats")}, {
+            try = true,
+            curdir = root,
+            setenvs = envs,
+        })
+        return ok == 0
+    end)
+end
+
 target("reverse")
     set_kind("binary")
     add_rules("project.c")
     add_files("P1-Warmup/src/**.c")
     add_includedirs("P1-Warmup/src")
     set_targetdir("build")
+    add_test_suite("P1-Warmup")
