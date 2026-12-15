@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "codes.h"
 #include "error.h"
+#include "parser.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@ int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv);
     FILE *input = stdin;
     bool interactive = true;
+    CommandList list;
     char line[LINE_SIZE];
 
     if (opts.batch != NULL) {
@@ -35,6 +37,10 @@ int main(int argc, char *argv[]) {
                 return ERROR_IO;
             }
             break;
+        }
+        ErrorKind error = parse_line(line, &list);
+        if (error != ERR_NONE) {
+            error_report(error, NULL);
         }
     }
 
