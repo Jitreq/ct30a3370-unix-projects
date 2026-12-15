@@ -25,6 +25,9 @@ void error_report(ErrorKind kind, const char *detail) {
         case ERR_READ:
             write_message("wish: failed to read input\n", NULL, detail);
             break;
+        case ERR_EXIT_ARGS:
+            write_message("wish: exit takes no arguments\n", NULL, detail);
+            break;
         case ERR_CD_ARGS:
             write_message("wish: cd requires exactly one argument\n", NULL, detail);
             break;

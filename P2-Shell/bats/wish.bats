@@ -3,41 +3,41 @@
 load test_helper
 
 @test "runs commands from a batch file without a prompt" {
-    printf 'echo hello\n' > "$TMP/batch.txt"
+    printf 'echo hello\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = "hello" ]
 }
 
 @test "passes arguments through to the command" {
-    printf 'echo one two three\n' > "$TMP/batch.txt"
+    printf 'echo one two three\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = "one two three" ]
 }
 
 @test "runs multiple commands in order" {
-    printf 'echo first\necho second\n' > "$TMP/batch.txt"
+    printf 'echo first\necho second\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = $'first\nsecond' ]
 }
 
 @test "treats tabs as whitespace" {
-    printf 'echo\thello\t\tworld\n' > "$TMP/batch.txt"
+    printf 'echo\thello\t\tworld\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = "hello world" ]
 }
 
 @test "prints the prompt in interactive mode" {
-    run bash -c "printf '\n' | '$BIN'"
+    run bash -c "printf 'exit\n' | '$BIN'"
     [ "$status" -eq 0 ]
-    [ "$output" = "wish> wish> " ]
+    [ "$output" = "wish> " ]
 }
 
 @test "runs commands in interactive mode" {
-    run bash -c "printf 'echo hi\n' | '$BIN'"
+    run bash -c "printf 'echo hi\nexit\n' | '$BIN'"
     [ "$status" -eq 0 ]
     [ "$output" = $'wish> hi\nwish> ' ]
 }
@@ -49,7 +49,7 @@ load test_helper
 }
 
 @test "skips blank and whitespace-only lines" {
-    printf '\n   \n\t\necho after blank\n' > "$TMP/batch.txt"
+    printf '\n   \n\t\necho after blank\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = "after blank" ]
@@ -58,14 +58,14 @@ load test_helper
 @test "cd changes directory for later commands" {
     local expected
     expected="$(cd "$TMP" && pwd -P)"
-    printf 'cd %s\npwd\n' "$TMP" > "$TMP/batch.txt"
+    printf 'cd %s\npwd\nexit\n' "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = "$expected" ]
 }
 
 @test "cd rejects a wrong number of arguments" {
-    printf 'cd\necho after\n' > "$TMP/batch.txt"
+    printf 'cd\necho after\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [[ "$output" == *"wish: cd requires exactly one argument"* ]]
@@ -73,9 +73,17 @@ load test_helper
 }
 
 @test "cd reports a directory that cannot be entered" {
-    printf 'cd /no/such/directory\necho after\n' > "$TMP/batch.txt"
+    printf 'cd /no/such/directory\necho after\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [[ "$output" == *"wish: cannot change directory to: /no/such/directory"* ]]
     [[ "$output" == *"after"* ]]
+}
+
+@test "exit rejects arguments and keeps running" {
+    printf 'exit now\necho alive\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: exit takes no arguments"* ]]
+    [[ "$output" == *"alive"* ]]
 }

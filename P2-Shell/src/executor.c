@@ -8,14 +8,23 @@
 #include <assert.h>
 #include <errno.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 enum { PROGRAM_PATH_SIZE = 4096 };
 
-/* Run cd in the shell process; true if handled. */
+/* Run exit or cd in the shell process; true if handled. */
 static bool run_builtin(const Command *command) {
+    if (strcmp(command->args[0], "exit") == 0) {
+        if (command->argc != 1) {
+            error_report(ERR_EXIT_ARGS, NULL);
+        } else {
+            exit(SUCCESS);
+        }
+        return true;
+    }
     if (strcmp(command->args[0], "cd") == 0) {
         if (command->argc != 2) {
             error_report(ERR_CD_ARGS, NULL);
