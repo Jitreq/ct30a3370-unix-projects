@@ -14,13 +14,13 @@ devcontainer exec --workspace-folder <repo> <cmd>
 ```
 
 Do not invoke host clang, clang-format, xmake, bats, valgrind, or equivalent tools.
-Inside the container, `xmake` builds targets, `xmake test` runs the bats suites, and
-`xmake test-valgrind` runs the suites through valgrind wrappers in `build/valgrind/`.
+Inside, `xmake` builds, `xmake test` runs bats, and `xmake test-valgrind` wraps it in valgrind.
 
 ## Layout
 
 ```
 P1-Warmup/         # reverse (tac-like line reversal)
+P2-Shell/          # wish (built-ins, redirection, parallel commands)
 xmake.lua          # shared flags and targets
 .clang-format      # LLVM base, attached braces, 4 spaces, 100 columns
 .devcontainer/     # Ubuntu 24.04 toolchain image
@@ -29,7 +29,7 @@ AGENTS.md          # contributor notes (this file)
 
 ## Conventions
 
-- Language: C23 (`-std=c23`), compiled with clang and warnings as errors.
-- Indent with 4 spaces; opening braces attach on the same line.
+- C23 with clang (`-std=c23`); warnings are errors. Indent 4 spaces; attach opening braces.
 - Check return values of I/O calls; print errors to `stderr`; define error codes in `codes.h`.
 - Keep shared compiler flags in the `project.c` rule in `xmake.lua`.
+- P2 separates shell CLI, parsing, path lookup, and execution under `src/`.
