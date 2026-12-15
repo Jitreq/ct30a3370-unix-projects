@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "codes.h"
 #include "error.h"
+#include "executor.h"
 #include "parser.h"
 #include "path.h"
 
@@ -44,6 +45,10 @@ int main(int argc, char *argv[]) {
         ErrorKind error = parse_line(line, &list);
         if (error != ERR_NONE) {
             error_report(error, NULL);
+            continue;
+        }
+        if (list.count > 0) {
+            execute_line(&path, &list);
         }
     }
 
