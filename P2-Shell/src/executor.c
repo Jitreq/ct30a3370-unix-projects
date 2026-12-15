@@ -7,10 +7,25 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <stdbool.h>
+#include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 enum { PROGRAM_PATH_SIZE = 4096 };
+
+/* Run cd in the shell process; true if handled. */
+static bool run_builtin(const Command *command) {
+    if (strcmp(command->args[0], "cd") == 0) {
+        if (command->argc != 2) {
+            error_report(ERR_CD_ARGS, NULL);
+        } else if (chdir(command->args[1]) != 0) {
+            error_report(ERR_CD_FAILED, command->args[1]);
+        }
+        return true;
+    }
+    return false;
+}
 
 /* Child half of fork: find the program and execv; never returns. */
 static void child_exec(const ShellPath *path, const Command *command) {
@@ -30,9 +45,13 @@ void execute_line(ShellPath *path, const CommandList *list) {
     assert(list->count <= (size_t)MAX_COMMANDS);
     for (size_t i = 0; i < list->count; i++) {
         const Command *command = &list->commands[i];
-        pid_t pid = fork();
+        pid_t pid;
         int status;
 
+        if (run_builtin(command)) {
+            continue;
+        }
+        pid = fork();
         if (pid < 0) {
             error_report(ERR_FORK, NULL);
             continue;

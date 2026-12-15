@@ -54,3 +54,28 @@ load test_helper
     [ "$status" -eq 0 ]
     [ "$output" = "after blank" ]
 }
+
+@test "cd changes directory for later commands" {
+    local expected
+    expected="$(cd "$TMP" && pwd -P)"
+    printf 'cd %s\npwd\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$expected" ]
+}
+
+@test "cd rejects a wrong number of arguments" {
+    printf 'cd\necho after\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: cd requires exactly one argument"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "cd reports a directory that cannot be entered" {
+    printf 'cd /no/such/directory\necho after\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: cannot change directory to: /no/such/directory"* ]]
+    [[ "$output" == *"after"* ]]
+}

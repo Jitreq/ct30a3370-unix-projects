@@ -25,6 +25,12 @@ void error_report(ErrorKind kind, const char *detail) {
         case ERR_READ:
             write_message("wish: failed to read input\n", NULL, detail);
             break;
+        case ERR_CD_ARGS:
+            write_message("wish: cd requires exactly one argument\n", NULL, detail);
+            break;
+        case ERR_CD_FAILED:
+            write_message("wish: cannot change directory to: ", "\n", detail);
+            break;
         case ERR_FORK:
             write_message("wish: cannot create process\n", NULL, detail);
             break;
