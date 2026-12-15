@@ -1,0 +1,39 @@
+#include "error.h"
+
+#include "codes.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+static void write_message(const char *prefix, const char *suffix, const char *detail) {
+    (void)fputs(prefix, stderr);
+    if (detail != NULL && suffix != NULL) {
+        (void)fputs(detail, stderr);
+        (void)fputs(suffix, stderr);
+    }
+}
+
+/* Report one shell error kind; details are only printed when expected. */
+void error_report(ErrorKind kind, const char *detail) {
+    switch (kind) {
+        case ERR_USAGE:
+            write_message("wish: usage: wish [batch file]\n", NULL, detail);
+            break;
+        case ERR_BATCH_OPEN:
+            write_message("wish: cannot open batch file: ", "\n", detail);
+            break;
+        case ERR_READ:
+            write_message("wish: failed to read input\n", NULL, detail);
+            break;
+        case ERR_FORK:
+            write_message("wish: cannot create process\n", NULL, detail);
+            break;
+        default:
+            break;
+    }
+}
+
+[[noreturn]] void fatal_error(ErrorKind kind, ExitCode code, const char *detail) {
+    error_report(kind, detail);
+    exit((int)code);
+}

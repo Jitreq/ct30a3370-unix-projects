@@ -1,0 +1,20 @@
+#ifndef ERROR_H
+#define ERROR_H
+
+#include "codes.h"
+
+typedef enum ErrorKind {
+    ERR_NONE = 0,
+    ERR_USAGE,
+    ERR_BATCH_OPEN,
+    ERR_READ,
+    ERR_FORK,
+    ERR_KIND_COUNT
+} ErrorKind;
+
+/* Report a recoverable shell error to stderr. */
+void error_report(ErrorKind kind, const char *detail);
+/* Report a fatal shell error and exit with the given status. */
+[[noreturn]] void fatal_error(ErrorKind kind, ExitCode code, const char *detail);
+
+#endif // ERROR_H
