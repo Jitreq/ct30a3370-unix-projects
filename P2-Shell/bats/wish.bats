@@ -147,7 +147,6 @@ load test_helper
 @test "waits for parallel commands to finish" {
     cat > "$TMP/slow.sh" <<EOF
 #!/bin/sh
-exec >/dev/null 2>&1
 sleep 0.2
 echo done > "$TMP/late.txt"
 EOF

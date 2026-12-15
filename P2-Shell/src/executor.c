@@ -96,11 +96,10 @@ void execute_line(ShellPath *path, const CommandList *list) {
         pid_count++;
     }
 
-    if (pid_count > 0) {
+    for (size_t i = 0; i < pid_count; i++) {
         int status;
-        pid_t last = pids[pid_count - 1];
 
-        while (waitpid(last, &status, 0) == -1 && errno == EINTR) {
+        while (waitpid(pids[i], &status, 0) == -1 && errno == EINTR) {
         }
     }
 }
