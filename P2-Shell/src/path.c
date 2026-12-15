@@ -11,6 +11,31 @@ void path_init(ShellPath *path) {
     (void)memcpy(path->dirs, "/bin", sizeof "/bin");
 }
 
+PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
+    size_t used = 0;
+
+    assert(path != NULL);
+    assert(count == 0 || dirs != NULL);
+    if (count > 32) {
+        return PATH_TOO_MANY_ENTRIES;
+    }
+    for (size_t i = 0; i < count; i++) {
+        size_t length = strlen(dirs[i]);
+
+        if (length > 1024 || used + length + 2 > sizeof path->dirs) {
+            return PATH_ENTRY_TOO_LONG;
+        }
+        if (i > 0) {
+            path->dirs[used++] = ':';
+        }
+        (void)memcpy(path->dirs + used, dirs[i], length);
+        used += length;
+    }
+    assert(used < sizeof path->dirs);
+    path->dirs[used] = '\0';
+    return PATH_OK;
+}
+
 /* Names containing / skip PATH lookup. Result lands in caller buffer. */
 bool path_resolve(const ShellPath *path, const char *name, char *buffer, size_t size) {
     const char *cursor;

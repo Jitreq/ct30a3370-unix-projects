@@ -11,6 +11,8 @@ typedef enum ErrorKind {
     ERR_EXIT_ARGS,
     ERR_CD_ARGS,
     ERR_CD_FAILED,
+    ERR_PATH_TOO_MANY,
+    ERR_PATH_TOO_LONG,
     ERR_FORK,
     ERR_KIND_COUNT
 } ErrorKind;

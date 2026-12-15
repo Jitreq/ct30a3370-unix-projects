@@ -80,6 +80,15 @@ load test_helper
     [[ "$output" == *"after"* ]]
 }
 
+@test "path built-in replaces the initial path" {
+    mkdir -p "$TMP/bin"
+    make_script "$TMP/bin/envcmd" 'echo env path'
+    printf 'path %s\nenvcmd\nexit\n' "$TMP/bin" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$output" = "env path" ]
+}
+
 @test "exit rejects arguments and keeps running" {
     printf 'exit now\necho alive\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"

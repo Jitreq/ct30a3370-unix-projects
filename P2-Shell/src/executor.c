@@ -15,8 +15,8 @@
 
 enum { PROGRAM_PATH_SIZE = 4096 };
 
-/* Run exit or cd in the shell process; true if handled. */
-static bool run_builtin(const Command *command) {
+/* Run exit, cd, or path in the shell process; true if handled. */
+static bool run_builtin(ShellPath *path, const Command *command) {
     if (strcmp(command->args[0], "exit") == 0) {
         if (command->argc != 1) {
             error_report(ERR_EXIT_ARGS, NULL);
@@ -30,6 +30,16 @@ static bool run_builtin(const Command *command) {
             error_report(ERR_CD_ARGS, NULL);
         } else if (chdir(command->args[1]) != 0) {
             error_report(ERR_CD_FAILED, command->args[1]);
+        }
+        return true;
+    }
+    if (strcmp(command->args[0], "path") == 0) {
+        PathStatus status = path_set(path, &command->args[1], command->argc - 1);
+
+        if (status == PATH_TOO_MANY_ENTRIES) {
+            error_report(ERR_PATH_TOO_MANY, NULL);
+        } else if (status == PATH_ENTRY_TOO_LONG) {
+            error_report(ERR_PATH_TOO_LONG, NULL);
         }
         return true;
     }
@@ -57,7 +67,7 @@ void execute_line(ShellPath *path, const CommandList *list) {
         pid_t pid;
         int status;
 
-        if (run_builtin(command)) {
+        if (run_builtin(path, command)) {
             continue;
         }
         pid = fork();

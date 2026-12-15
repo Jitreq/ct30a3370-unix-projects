@@ -34,6 +34,12 @@ void error_report(ErrorKind kind, const char *detail) {
         case ERR_CD_FAILED:
             write_message("wish: cannot change directory to: ", "\n", detail);
             break;
+        case ERR_PATH_TOO_MANY:
+            write_message("wish: too many path entries\n", NULL, detail);
+            break;
+        case ERR_PATH_TOO_LONG:
+            write_message("wish: path entry is too long\n", NULL, detail);
+            break;
         case ERR_FORK:
             write_message("wish: cannot create process\n", NULL, detail);
             break;
