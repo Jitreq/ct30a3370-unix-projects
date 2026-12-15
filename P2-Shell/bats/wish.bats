@@ -88,13 +88,12 @@ load test_helper
     ! grep -qx "not found" <<< "$output"
 }
 
-@test "path built-in replaces the initial path" {
-    mkdir -p "$TMP/bin"
-    make_script "$TMP/bin/envcmd" 'echo env path'
-    printf 'path %s\nenvcmd\nexit\n' "$TMP/bin" > "$TMP/batch.txt"
+@test "an empty path disables external commands" {
+    make_script "$TMP/script.sh" 'echo no'
+    printf 'path\necho no\n%s/script.sh\nexit\n' "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
-    [ "$output" = "env path" ]
+    [ -z "$output" ]
 }
 
 @test "exit rejects arguments and keeps running" {
@@ -103,6 +102,15 @@ load test_helper
     [ "$status" -eq 0 ]
     [[ "$output" == *"wish: exit takes no arguments"* ]]
     [[ "$output" == *"alive"* ]]
+}
+
+@test "starts with /bin as its only search directory" {
+    mkdir -p "$TMP/bin"
+    make_script "$TMP/bin/envcmd" 'echo env path'
+    printf 'envcmd\nexit\n' > "$TMP/batch.txt"
+    run env PATH="$TMP/bin" "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
 }
 
 @test "path accepts 32 entries of 1024 bytes" {
@@ -123,4 +131,13 @@ load test_helper
     [[ "$output" != *"should-not-run"* ]]
     [[ "$output" != *"path entry is too long"* ]]
     [[ "$output" != *"too many path entries"* ]]
+}
+
+@test "path built-in replaces the initial path" {
+    mkdir -p "$TMP/bin"
+    make_script "$TMP/bin/envcmd" 'echo env path'
+    printf 'path %s\nenvcmd\nexit\n' "$TMP/bin" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$output" = "env path" ]
 }
