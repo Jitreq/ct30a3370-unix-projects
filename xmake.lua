@@ -49,6 +49,13 @@ target("reverse")
     set_targetdir("build")
     add_test_suite("P1-Warmup")
 
+target("wish")
+    set_kind("binary")
+    add_rules("project.c")
+    add_files("P2-Shell/src/**.c")
+    add_includedirs("P2-Shell/src")
+    set_targetdir("build")
+
 task("test-valgrind")
     set_menu {
         usage = "xmake test-valgrind",
