@@ -47,14 +47,14 @@ static bool run_builtin(ShellPath *path, const Command *command) {
     return false;
 }
 
-/* Child half of fork: redirect stdout, then find the program and execv; never returns. */
+/* Child half of fork: redirect stdout+stderr, then find the program and execv; never returns. */
 static void child_exec(const ShellPath *path, const Command *command) {
     char program[PROGRAM_PATH_SIZE];
 
     if (command->redirect != NULL) {
         int fd = open(command->redirect, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
 
-        if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0) {
+        if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) {
             _exit(ERROR_EXEC);
         }
         (void)close(fd);

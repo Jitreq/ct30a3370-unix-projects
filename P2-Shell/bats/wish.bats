@@ -120,6 +120,14 @@ load test_helper
     [ "$(cat "$TMP/out.txt")" = "new" ]
 }
 
+@test "redirects stderr to the same file" {
+    printf 'ls %s/missing > %s/out.txt\nexit\n' "$TMP" "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ -s "$TMP/out.txt" ]
+}
+
 @test "supports operators without surrounding whitespace" {
     printf 'echo hi>%s/out.txt\n' "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
