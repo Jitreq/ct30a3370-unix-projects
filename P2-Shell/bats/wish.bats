@@ -80,6 +80,14 @@ load test_helper
     [[ "$output" == *"after"* ]]
 }
 
+@test "path replaces the search path used for commands" {
+    printf 'path /nonexistent\necho not found\npath /bin\necho found\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"found"* ]]
+    ! grep -qx "not found" <<< "$output"
+}
+
 @test "path built-in replaces the initial path" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'

@@ -11,7 +11,9 @@ void path_init(ShellPath *path) {
     (void)memcpy(path->dirs, "/bin", sizeof "/bin");
 }
 
+/* Check all entries first so a bad update leaves the old path alone. */
 PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
+    char joined[PATH_BUFFER_SIZE];
     size_t used = 0;
 
     assert(path != NULL);
@@ -22,17 +24,18 @@ PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
     for (size_t i = 0; i < count; i++) {
         size_t length = strlen(dirs[i]);
 
-        if (length > (size_t)MAX_PATH_LENGTH || used + length + 2 > sizeof path->dirs) {
+        if (length > (size_t)MAX_PATH_LENGTH || used + length + 2 > sizeof joined) {
             return PATH_ENTRY_TOO_LONG;
         }
         if (i > 0) {
-            path->dirs[used++] = ':';
+            joined[used++] = ':';
         }
-        (void)memcpy(path->dirs + used, dirs[i], length);
+        (void)memcpy(joined + used, dirs[i], length);
         used += length;
     }
-    assert(used < sizeof path->dirs);
-    path->dirs[used] = '\0';
+    assert(used < sizeof joined);
+    joined[used] = '\0';
+    (void)memcpy(path->dirs, joined, used + 1);
     return PATH_OK;
 }
 
