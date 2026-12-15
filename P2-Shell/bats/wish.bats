@@ -144,6 +144,20 @@ load test_helper
     [[ "$output" == *"three"* ]]
 }
 
+@test "waits for parallel commands to finish" {
+    cat > "$TMP/slow.sh" <<EOF
+#!/bin/sh
+exec >/dev/null 2>&1
+sleep 0.2
+echo done > "$TMP/late.txt"
+EOF
+    chmod +x "$TMP/slow.sh"
+    printf '%s & echo started\nexit\n' "$TMP/slow.sh" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/late.txt")" = "done" ]
+}
+
 @test "starts with /bin as its only search directory" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'

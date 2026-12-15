@@ -69,15 +69,17 @@ static void child_exec(const ShellPath *path, const Command *command) {
     _exit(ERROR_EXEC);
 }
 
-/* Externals fork, execv in the child, and are waited for in order. */
+/* Built-ins run in the shell; externals fork, redirect stdout+stderr, execv. */
 void execute_line(ShellPath *path, const CommandList *list) {
+    pid_t pids[MAX_COMMANDS];
+    size_t pid_count = 0;
+
     assert(path != NULL);
     assert(list != NULL);
     assert(list->count <= (size_t)MAX_COMMANDS);
     for (size_t i = 0; i < list->count; i++) {
         const Command *command = &list->commands[i];
         pid_t pid;
-        int status;
 
         if (run_builtin(path, command)) {
             continue;
@@ -90,7 +92,15 @@ void execute_line(ShellPath *path, const CommandList *list) {
         if (pid == 0) {
             child_exec(path, command);
         }
-        while (waitpid(pid, &status, 0) == -1 && errno == EINTR) {
+        pids[pid_count] = pid;
+        pid_count++;
+    }
+
+    if (pid_count > 0) {
+        int status;
+        pid_t last = pids[pid_count - 1];
+
+        while (waitpid(last, &status, 0) == -1 && errno == EINTR) {
         }
     }
 }
