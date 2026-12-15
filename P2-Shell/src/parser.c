@@ -2,30 +2,96 @@
 
 #include "error.h"
 
+#include <assert.h>
 #include <string.h>
 
-ErrorKind parse_line(char *line, CommandList *list) {
-    char *cursor = line;
-    Command *command = &list->commands[0];
+typedef struct Cursor {
+    char *at;
+    char op;
+} Cursor;
 
-    command->argc = 0;
+typedef struct Parser {
+    Cursor cursor;
+    CommandList *list;
+    size_t count;
+    Command *command;
+} Parser;
+
+typedef enum TokenKind { TOKEN_END, TOKEN_WORD, TOKEN_OPERATOR } TokenKind;
+
+/* NUL-terminate the current word; save a glued operator for the next pass. */
+static void finish_word(Cursor *cursor) {
+    char *end = cursor->at + strcspn(cursor->at, " \t\n>&");
+    char delim = *end;
+
+    if (delim == '>' || delim == '&') {
+        cursor->op = delim;
+        *end = '\0';
+        cursor->at = end + 1;
+    } else if (delim != '\0') {
+        *end = '\0';
+        cursor->at = end + 1;
+    } else {
+        cursor->at = end;
+    }
+}
+
+/* Advance to the next word or glued/standalone operator. */
+static TokenKind next_token(Cursor *cursor, char *op) {
+    if (cursor->op != '\0') {
+        *op = cursor->op;
+        cursor->op = '\0';
+        return TOKEN_OPERATOR;
+    }
+    cursor->at += strspn(cursor->at, " \t");
+    if (*cursor->at == '\0' || *cursor->at == '\n') {
+        return TOKEN_END;
+    }
+    if (*cursor->at != '>' && *cursor->at != '&') {
+        return TOKEN_WORD;
+    }
+    *op = *cursor->at;
+    cursor->at++;
+    return TOKEN_OPERATOR;
+}
+
+static ErrorKind parse_word(Parser *parser) {
+    if (parser->command->argc >= (size_t)MAX_ARGS) {
+        finish_word(&parser->cursor);
+        return ERR_NONE;
+    }
+    parser->command->args[parser->command->argc] = parser->cursor.at;
+    parser->command->argc++;
+    finish_word(&parser->cursor);
+    return ERR_NONE;
+}
+
+ErrorKind parse_line(char *line, CommandList *list) {
+    Parser parser;
+    ErrorKind error;
+
+    assert(line != NULL);
+    assert(list != NULL);
+    parser = (Parser){{line, '\0'}, list, 0, &list->commands[0]};
+    parser.command->argc = 0;
     list->count = 0;
+
     for (;;) {
-        cursor += strspn(cursor, " \t\n");
-        if (*cursor == '\0') {
+        char op = '\0';
+        TokenKind kind = next_token(&parser.cursor, &op);
+
+        if (kind == TOKEN_END) {
             break;
         }
-        if (command->argc < (size_t)MAX_ARGS) {
-            command->args[command->argc] = cursor;
-            command->argc++;
-        }
-        cursor += strcspn(cursor, " \t\n");
-        if (*cursor != '\0') {
-            *cursor = '\0';
-            cursor++;
+        if (kind == TOKEN_WORD) {
+            error = parse_word(&parser);
+            if (error != ERR_NONE) {
+                return error;
+            }
         }
     }
-    command->args[command->argc] = NULL;
-    list->count = command->argc > 0 ? 1 : 0;
+
+    parser.command->args[parser.command->argc] = NULL;
+    list->count = parser.command->argc > 0 ? 1 : 0;
     return ERR_NONE;
 }

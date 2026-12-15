@@ -17,7 +17,7 @@ typedef struct CommandList {
     size_t count;
 } CommandList;
 
-/* Split one input line in place; returns ERR_NONE on success. */
+/* Parse one input line in place; returns ERR_NONE on success. */
 ErrorKind parse_line(char *line, CommandList *list);
 
 #endif // PARSER_H
