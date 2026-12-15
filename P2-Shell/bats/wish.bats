@@ -104,6 +104,22 @@ load test_helper
     [[ "$output" == *"alive"* ]]
 }
 
+@test "redirects stdout to a file" {
+    printf 'echo hello > %s/out.txt\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ "$(cat "$TMP/out.txt")" = "hello" ]
+}
+
+@test "truncates an existing redirection target" {
+    printf 'old content\n' > "$TMP/out.txt"
+    printf 'echo new > %s/out.txt\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.txt")" = "new" ]
+}
+
 @test "supports operators without surrounding whitespace" {
     printf 'echo hi>%s/out.txt\n' "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"

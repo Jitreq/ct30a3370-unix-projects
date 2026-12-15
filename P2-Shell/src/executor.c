@@ -7,13 +7,14 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-enum { PROGRAM_PATH_SIZE = 4096 };
+enum { PROGRAM_PATH_SIZE = 4096, OUTPUT_MODE = 0666 };
 
 /* Run exit, cd, or path in the shell process; true if handled. */
 static bool run_builtin(ShellPath *path, const Command *command) {
@@ -46,10 +47,18 @@ static bool run_builtin(ShellPath *path, const Command *command) {
     return false;
 }
 
-/* Child half of fork: find the program and execv; never returns. */
+/* Child half of fork: redirect stdout, then find the program and execv; never returns. */
 static void child_exec(const ShellPath *path, const Command *command) {
     char program[PROGRAM_PATH_SIZE];
 
+    if (command->redirect != NULL) {
+        int fd = open(command->redirect, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
+
+        if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0) {
+            _exit(ERROR_EXEC);
+        }
+        (void)close(fd);
+    }
     if (!path_resolve(path, command->args[0], program, sizeof program)) {
         _exit(ERROR_EXEC);
     }
