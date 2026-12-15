@@ -9,6 +9,17 @@ load test_helper
     [ "$output" = "hello" ]
 }
 
+@test "handles a long command line" {
+    {
+        printf 'echo '
+        head -c 2000 /dev/zero | tr '\0' 'x'
+        printf '\nexit\n'
+    } > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "${#output}" -eq 2000 ]
+}
+
 @test "passes arguments through to the command" {
     printf 'echo one two three\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"

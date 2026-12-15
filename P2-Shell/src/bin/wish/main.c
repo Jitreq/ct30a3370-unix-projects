@@ -1,3 +1,4 @@
+/* wish: small shell with built-ins, redirection, and parallel commands. */
 #include "cli.h"
 #include "codes.h"
 #include "error.h"
@@ -7,8 +8,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
-
-enum { LINE_SIZE = 64 * 1024 };
+#include <stdlib.h>
 
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv);
@@ -16,7 +16,8 @@ int main(int argc, char *argv[]) {
     bool interactive = true;
     ShellPath path;
     CommandList list;
-    char line[LINE_SIZE];
+    char *line = NULL;
+    size_t capacity = 0;
 
     if (opts.batch != NULL) {
         input = fopen(opts.batch, "r");
@@ -32,7 +33,7 @@ int main(int argc, char *argv[]) {
             (void)fputs("wish> ", stdout);
             (void)fflush(stdout);
         }
-        if (fgets(line, sizeof line, input) == NULL) {
+        if (getline(&line, &capacity, input) == -1) {
             if (ferror(input)) {
                 error_report(ERR_READ, NULL);
                 if (input != stdin) {
@@ -52,6 +53,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    free(line);
     if (input != stdin) {
         (void)fclose(input);
     }
