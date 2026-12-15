@@ -64,9 +64,11 @@ static void child_exec(const ShellPath *path, const Command *command) {
         }
     }
     if (!path_resolve(path, command->args[0], program, sizeof program)) {
+        error_report(ERR_COMMAND_NOT_FOUND, command->args[0]);
         _exit(ERROR_EXEC);
     }
     execv(program, command->args);
+    error_report(ERR_EXEC, command->args[0]);
     _exit(ERROR_EXEC);
 }
 

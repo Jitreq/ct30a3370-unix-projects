@@ -55,6 +55,14 @@ load test_helper
     [ "$output" = "after blank" ]
 }
 
+@test "keeps running after a failed command" {
+    printf 'no_such_command_xyz\necho still here\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: command not found: no_such_command_xyz"* ]]
+    [[ "$output" == *"still here"* ]]
+}
+
 @test "cd changes directory for later commands" {
     local expected
     expected="$(cd "$TMP" && pwd -P)"
@@ -84,6 +92,7 @@ load test_helper
     printf 'path /nonexistent\necho not found\npath /bin\necho found\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: command not found: echo"* ]]
     [[ "$output" == *"found"* ]]
     ! grep -qx "not found" <<< "$output"
 }
@@ -93,7 +102,9 @@ load test_helper
     printf 'path\necho no\n%s/script.sh\nexit\n' "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
-    [ -z "$output" ]
+    [[ "$output" == *"wish: command not found: echo"* ]]
+    [[ "$output" == *"wish: command not found: $TMP/script.sh"* ]]
+    ! grep -qx "no" <<< "$output"
 }
 
 @test "exit rejects arguments and keeps running" {
@@ -204,7 +215,7 @@ EOF
     printf 'envcmd\nexit\n' > "$TMP/batch.txt"
     run env PATH="$TMP/bin" "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
-    [ -z "$output" ]
+    [[ "$output" == *"wish: command not found: envcmd"* ]]
 }
 
 @test "path accepts 32 entries of 1024 bytes" {
@@ -221,6 +232,7 @@ EOF
     } > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: command not found: echo"* ]]
     [[ "$output" == *"ok"* ]]
     [[ "$output" != *"should-not-run"* ]]
     [[ "$output" != *"path entry is too long"* ]]
