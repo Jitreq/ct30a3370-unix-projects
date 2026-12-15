@@ -5,61 +5,45 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static void write_message(const char *prefix, const char *suffix, const char *detail) {
-    (void)fputs(prefix, stderr);
-    if (detail != NULL && suffix != NULL) {
-        (void)fputs(detail, stderr);
-        (void)fputs(suffix, stderr);
-    }
+typedef struct ErrorMessage {
+    const char *prefix;
+    const char *suffix;
+} ErrorMessage;
+
+static const ErrorMessage MESSAGES[ERR_KIND_COUNT] = {
+    [ERR_USAGE] = {"wish: usage: wish [batch file]\n", NULL},
+    [ERR_BATCH_OPEN] = {"wish: cannot open batch file: ", "\n"},
+    [ERR_READ] = {"wish: failed to read input\n", NULL},
+    [ERR_REDIRECT_SYNTAX] = {"wish: redirection requires exactly one file\n", NULL},
+    [ERR_EMPTY_COMMAND] = {"wish: empty command around '&'\n", NULL},
+    [ERR_EXIT_ARGS] = {"wish: exit takes no arguments\n", NULL},
+    [ERR_CD_ARGS] = {"wish: cd requires exactly one argument\n", NULL},
+    [ERR_CD_FAILED] = {"wish: cannot change directory to: ", "\n"},
+    [ERR_PATH_TOO_MANY] = {"wish: too many path entries\n", NULL},
+    [ERR_PATH_TOO_LONG] = {"wish: path entry is too long\n", NULL},
+    [ERR_FORK] = {"wish: cannot create process\n", NULL},
+    [ERR_COMMAND_NOT_FOUND] = {"wish: command not found: ", "\n"},
+    [ERR_EXEC] = {"wish: cannot execute: ", "\n"},
+    [ERR_REDIRECT_OPEN] = {"wish: cannot redirect output to: ", "\n"},
+};
+
+static void write_text(const char *text) {
+    (void)fputs(text, stderr);
 }
 
-/* Report one shell error kind; details are only printed when expected. */
+/* Messages are static strings, written straight to stderr. */
 void error_report(ErrorKind kind, const char *detail) {
-    switch (kind) {
-        case ERR_USAGE:
-            write_message("wish: usage: wish [batch file]\n", NULL, detail);
-            break;
-        case ERR_BATCH_OPEN:
-            write_message("wish: cannot open batch file: ", "\n", detail);
-            break;
-        case ERR_READ:
-            write_message("wish: failed to read input\n", NULL, detail);
-            break;
-        case ERR_REDIRECT_SYNTAX:
-            write_message("wish: redirection requires exactly one file\n", NULL, detail);
-            break;
-        case ERR_EMPTY_COMMAND:
-            write_message("wish: empty command around '&'\n", NULL, detail);
-            break;
-        case ERR_EXIT_ARGS:
-            write_message("wish: exit takes no arguments\n", NULL, detail);
-            break;
-        case ERR_CD_ARGS:
-            write_message("wish: cd requires exactly one argument\n", NULL, detail);
-            break;
-        case ERR_CD_FAILED:
-            write_message("wish: cannot change directory to: ", "\n", detail);
-            break;
-        case ERR_PATH_TOO_MANY:
-            write_message("wish: too many path entries\n", NULL, detail);
-            break;
-        case ERR_PATH_TOO_LONG:
-            write_message("wish: path entry is too long\n", NULL, detail);
-            break;
-        case ERR_FORK:
-            write_message("wish: cannot create process\n", NULL, detail);
-            break;
-        case ERR_COMMAND_NOT_FOUND:
-            write_message("wish: command not found: ", "\n", detail);
-            break;
-        case ERR_EXEC:
-            write_message("wish: cannot execute: ", "\n", detail);
-            break;
-        case ERR_REDIRECT_OPEN:
-            write_message("wish: cannot redirect output to: ", "\n", detail);
-            break;
-        default:
-            break;
+    const ErrorMessage *message;
+
+    if (kind <= ERR_NONE || kind >= ERR_KIND_COUNT) {
+        return;
+    }
+
+    message = &MESSAGES[kind];
+    write_text(message->prefix);
+    if (detail != NULL && message->suffix != NULL) {
+        write_text(detail);
+        write_text(message->suffix);
     }
 }
 
