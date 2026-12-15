@@ -2,6 +2,7 @@
 #include "codes.h"
 #include "error.h"
 #include "parser.h"
+#include "path.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -12,6 +13,7 @@ int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv);
     FILE *input = stdin;
     bool interactive = true;
+    ShellPath path;
     CommandList list;
     char line[LINE_SIZE];
 
@@ -23,6 +25,7 @@ int main(int argc, char *argv[]) {
         interactive = false;
     }
 
+    path_init(&path);
     for (;;) {
         if (interactive) {
             (void)fputs("wish> ", stdout);
