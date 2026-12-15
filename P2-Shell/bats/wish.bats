@@ -96,3 +96,23 @@ load test_helper
     [[ "$output" == *"wish: exit takes no arguments"* ]]
     [[ "$output" == *"alive"* ]]
 }
+
+@test "path accepts 32 entries of 1024 bytes" {
+    local entry args=()
+    local i
+    entry="/$(printf 'a%.0s' {1..1023})"
+    for ((i = 0; i < 32; i++)); do
+        args+=("$entry")
+    done
+    {
+        printf 'path'
+        printf ' %s' "${args[@]}"
+        printf '\necho should-not-run\npath /bin\necho ok\nexit\n'
+    } > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok"* ]]
+    [[ "$output" != *"should-not-run"* ]]
+    [[ "$output" != *"path entry is too long"* ]]
+    [[ "$output" != *"too many path entries"* ]]
+}

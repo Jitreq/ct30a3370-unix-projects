@@ -16,13 +16,13 @@ PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
 
     assert(path != NULL);
     assert(count == 0 || dirs != NULL);
-    if (count > 32) {
+    if (count > (size_t)MAX_PATH_DIRS) {
         return PATH_TOO_MANY_ENTRIES;
     }
     for (size_t i = 0; i < count; i++) {
         size_t length = strlen(dirs[i]);
 
-        if (length > 1024 || used + length + 2 > sizeof path->dirs) {
+        if (length > (size_t)MAX_PATH_LENGTH || used + length + 2 > sizeof path->dirs) {
             return PATH_ENTRY_TOO_LONG;
         }
         if (i > 0) {
