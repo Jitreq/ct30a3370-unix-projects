@@ -60,8 +60,7 @@ static ErrorKind parse_word(Parser *parser) {
         return ERR_REDIRECT_SYNTAX;
     }
     if (parser->command->argc >= (size_t)MAX_ARGS) {
-        finish_word(&parser->cursor);
-        return ERR_NONE;
+        return ERR_TOO_MANY_ARGS;
     }
     parser->command->args[parser->command->argc] = parser->cursor.at;
     parser->command->argc++;
@@ -89,10 +88,10 @@ static ErrorKind parse_ampersand(Parser *parser) {
     if (parser->command->argc == 0) {
         return ERR_EMPTY_COMMAND;
     }
-    if (parser->count + 1 >= (size_t)MAX_COMMANDS) {
-        return ERR_NONE;
-    }
     parser->count++;
+    if (parser->count >= (size_t)MAX_COMMANDS) {
+        return ERR_TOO_MANY_COMMANDS;
+    }
     parser->command = &parser->list->commands[parser->count];
     parser->command->argc = 0;
     parser->command->redirect = NULL;
@@ -138,6 +137,7 @@ ErrorKind parse_line(char *line, CommandList *list) {
         list->count = 0;
         return ERR_NONE;
     }
+    assert(parser.count < (size_t)MAX_COMMANDS);
     for (size_t i = 0; i <= parser.count; i++) {
         list->commands[i].args[list->commands[i].argc] = NULL;
     }

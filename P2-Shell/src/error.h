@@ -3,7 +3,6 @@
 
 #include "codes.h"
 
-/* ErrorKind indexes the message table in error.c. */
 typedef enum ErrorKind {
     ERR_NONE = 0,
     ERR_USAGE,
@@ -11,6 +10,8 @@ typedef enum ErrorKind {
     ERR_READ,
     ERR_REDIRECT_SYNTAX,
     ERR_EMPTY_COMMAND,
+    ERR_TOO_MANY_ARGS,
+    ERR_TOO_MANY_COMMANDS,
     ERR_EXIT_ARGS,
     ERR_CD_ARGS,
     ERR_CD_FAILED,

@@ -250,6 +250,32 @@ EOF
     [[ "$output" != *"too many path entries"* ]]
 }
 
+@test "rejects too many arguments" {
+    {
+        printf 'echo'
+        for ((i = 0; i < 65; i++)); do
+            printf ' a'
+        done
+        printf '\nexit\n'
+    } > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: too many arguments"* ]]
+}
+
+@test "rejects too many parallel commands" {
+    {
+        printf 'echo x'
+        for ((i = 0; i < 64; i++)); do
+            printf ' & echo x'
+        done
+        printf '\nexit\n'
+    } > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: too many parallel commands"* ]]
+}
+
 @test "path built-in replaces the initial path" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'
