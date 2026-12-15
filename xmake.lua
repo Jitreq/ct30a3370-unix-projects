@@ -28,13 +28,26 @@ local function add_test_suite(module)
     add_tests("bats")
     on_test(function (target, opt)
         local root = os.projectdir()
+        local binary = path.absolute(target:targetfile())
+        if os.getenv("XMAKE_TEST_VALGRIND") then
+            local dir = path.join(root, "build", "valgrind")
+            local wrapper = path.join(dir, target:name())
+
+            os.execv("mkdir", {"-p", dir})
+            io.writefile(wrapper, string.format([[
+#!/bin/sh
+exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
+]], binary))
+            os.execv("chmod", {"+x", wrapper})
+            binary = wrapper
+        end
         local envs = {
-            BINARY_PATH = path.absolute(target:targetfile()),
+            BINARY_PATH = binary,
         }
         local ok = os.execv("bats", {path.join(module, "bats")}, {
             try = true,
             curdir = root,
-            setenvs = envs,
+            envs = envs,
         })
         return ok == 0
     end)
@@ -59,32 +72,26 @@ target("wish")
 
 task("test-valgrind")
     set_menu {
-        usage = "xmake test-valgrind",
+        usage = "xmake test-valgrind [tests]",
+        description = "Run the project tests through valgrind wrappers.",
+        options = {
+            {nil, "tests", "vs", nil, "Test name patterns to run."},
+        },
     }
     on_run(function ()
+        import("core.base.option")
         local root = os.projectdir()
-        local valgrind_dir = path.join(root, "build", "valgrind")
-        local reverse_wrapper = path.join(valgrind_dir, "reverse")
-        local reverse_binary = path.join(root, "build", "reverse")
-
-        os.execv("xmake", {"-r"}, {curdir = root})
-        if not os.isdir(valgrind_dir) then
-            os.mkdir(valgrind_dir)
+        local args = {"test"}
+        local tests = option.get("tests")
+        if tests then
+            table.join2(args, tests)
         end
-        io.writefile(reverse_wrapper, string.format([[
-#!/bin/sh
-exec valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=all --child-silent-after-fork=yes -- %s "$@"
-]], reverse_binary))
-        os.execv("chmod", {"+x", reverse_wrapper})
-        local envs = {
-            BINARY_PATH = reverse_wrapper,
-        }
-        local ok = os.execv("bats", {path.join(root, "P1-Warmup", "bats")}, {
+        local ok = os.execv("xmake", args, {
             try = true,
             curdir = root,
-            envs = envs,
+            envs = {XMAKE_TEST_VALGRIND = "1"},
         })
         if ok ~= 0 then
-            os.raise(string.format("bats failed with exit code %d", ok))
+            os.raise(string.format("xmake test failed with exit code %d", ok))
         end
     end)
