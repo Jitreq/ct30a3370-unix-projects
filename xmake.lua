@@ -55,6 +55,7 @@ target("wish")
     add_files("P2-Shell/src/**.c")
     add_includedirs("P2-Shell/src")
     set_targetdir("build")
+    add_test_suite("P2-Shell")
 
 task("test-valgrind")
     set_menu {
