@@ -104,6 +104,13 @@ load test_helper
     [[ "$output" == *"alive"* ]]
 }
 
+@test "supports operators without surrounding whitespace" {
+    printf 'echo hi>%s/out.txt\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.txt")" = "hi" ]
+}
+
 @test "starts with /bin as its only search directory" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'

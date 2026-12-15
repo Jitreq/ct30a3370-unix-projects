@@ -10,6 +10,7 @@ enum { MAX_ARGS = 64, MAX_COMMANDS = 64 };
 typedef struct Command {
     char *args[MAX_ARGS + 1];
     size_t argc;
+    char *redirect;
 } Command;
 
 typedef struct CommandList {

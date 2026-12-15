@@ -66,6 +66,17 @@ static ErrorKind parse_word(Parser *parser) {
     return ERR_NONE;
 }
 
+static ErrorKind parse_redirect(Parser *parser) {
+    parser->cursor.at += strspn(parser->cursor.at, " \t");
+    if (*parser->cursor.at == '\0' || *parser->cursor.at == '\n' || *parser->cursor.at == '>' ||
+        *parser->cursor.at == '&') {
+        return ERR_NONE;
+    }
+    parser->command->redirect = parser->cursor.at;
+    finish_word(&parser->cursor);
+    return ERR_NONE;
+}
+
 ErrorKind parse_line(char *line, CommandList *list) {
     Parser parser;
     ErrorKind error;
@@ -74,6 +85,7 @@ ErrorKind parse_line(char *line, CommandList *list) {
     assert(list != NULL);
     parser = (Parser){{line, '\0'}, list, 0, &list->commands[0]};
     parser.command->argc = 0;
+    parser.command->redirect = NULL;
     list->count = 0;
 
     for (;;) {
@@ -85,9 +97,13 @@ ErrorKind parse_line(char *line, CommandList *list) {
         }
         if (kind == TOKEN_WORD) {
             error = parse_word(&parser);
-            if (error != ERR_NONE) {
-                return error;
-            }
+        } else if (op == '>') {
+            error = parse_redirect(&parser);
+        } else {
+            continue;
+        }
+        if (error != ERR_NONE) {
+            return error;
         }
     }
 
