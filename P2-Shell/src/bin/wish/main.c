@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 
-enum { LINE_SIZE = 256 };
+enum { LINE_SIZE = 64 * 1024 };
 
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv);
