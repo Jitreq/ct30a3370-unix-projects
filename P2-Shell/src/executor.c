@@ -14,7 +14,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-enum { PROGRAM_PATH_SIZE = 4096, OUTPUT_MODE = 0666 };
+enum { PROGRAM_PATH_SIZE = 4096, STDERR_FD = 2, OUTPUT_MODE = 0666 };
 
 /* Run exit, cd, or path in the shell process; true if handled. */
 static bool run_builtin(ShellPath *path, const Command *command) {
@@ -57,7 +57,10 @@ static void child_exec(const ShellPath *path, const Command *command) {
         if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) {
             _exit(ERROR_EXEC);
         }
-        (void)close(fd);
+        /* Keep it if open() reused fd 1 or 2; dup2 now owns that descriptor. */
+        if (fd > STDERR_FD) {
+            (void)close(fd);
+        }
     }
     if (!path_resolve(path, command->args[0], program, sizeof program)) {
         _exit(ERROR_EXEC);
