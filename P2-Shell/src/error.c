@@ -25,6 +25,9 @@ void error_report(ErrorKind kind, const char *detail) {
         case ERR_READ:
             write_message("wish: failed to read input\n", NULL, detail);
             break;
+        case ERR_EMPTY_COMMAND:
+            write_message("wish: empty command around '&'\n", NULL, detail);
+            break;
         case ERR_EXIT_ARGS:
             write_message("wish: exit takes no arguments\n", NULL, detail);
             break;

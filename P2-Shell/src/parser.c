@@ -78,6 +78,10 @@ static ErrorKind parse_redirect(Parser *parser) {
 }
 
 static ErrorKind parse_ampersand(Parser *parser) {
+    /* Both sides of & must be real commands. */
+    if (parser->command->argc == 0) {
+        return ERR_EMPTY_COMMAND;
+    }
     if (parser->count + 1 >= (size_t)MAX_COMMANDS) {
         return ERR_NONE;
     }
@@ -118,6 +122,10 @@ ErrorKind parse_line(char *line, CommandList *list) {
         }
     }
 
+    /* Trailing '&' leaves the last command empty. */
+    if (parser.count > 0 && parser.command->argc == 0) {
+        return ERR_EMPTY_COMMAND;
+    }
     /* Blank or whitespace-only line: valid, nothing to run. */
     if (parser.count == 0 && parser.command->argc == 0) {
         list->count = 0;

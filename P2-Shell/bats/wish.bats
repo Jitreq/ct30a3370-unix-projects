@@ -157,6 +157,21 @@ EOF
     [ "$(cat "$TMP/late.txt")" = "done" ]
 }
 
+@test "rejects a leading empty command before '&'" {
+    printf '& echo hi\necho after\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: empty command around '&'"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "rejects a trailing empty command after '&'" {
+    printf 'echo hi &\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: empty command around '&'"* ]]
+}
+
 @test "starts with /bin as its only search directory" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'

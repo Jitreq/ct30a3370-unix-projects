@@ -8,6 +8,7 @@ typedef enum ErrorKind {
     ERR_USAGE,
     ERR_BATCH_OPEN,
     ERR_READ,
+    ERR_EMPTY_COMMAND,
     ERR_EXIT_ARGS,
     ERR_CD_ARGS,
     ERR_CD_FAILED,
