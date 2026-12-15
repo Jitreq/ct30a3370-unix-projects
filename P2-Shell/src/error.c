@@ -49,6 +49,9 @@ void error_report(ErrorKind kind, const char *detail) {
         case ERR_FORK:
             write_message("wish: cannot create process\n", NULL, detail);
             break;
+        case ERR_REDIRECT_OPEN:
+            write_message("wish: cannot redirect output to: ", "\n", detail);
+            break;
         default:
             break;
     }

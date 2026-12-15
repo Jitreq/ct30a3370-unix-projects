@@ -175,6 +175,14 @@ EOF
     [[ "$output" == *"after"* ]]
 }
 
+@test "reports a failed redirect open" {
+    printf 'echo hello > %s/no-such-dir/out.txt\necho after\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: cannot redirect output to: $TMP/no-such-dir/out.txt"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
 @test "rejects a leading empty command before '&'" {
     printf '& echo hi\necho after\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"

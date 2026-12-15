@@ -55,6 +55,7 @@ static void child_exec(const ShellPath *path, const Command *command) {
         int fd = open(command->redirect, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
 
         if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) {
+            error_report(ERR_REDIRECT_OPEN, command->redirect);
             _exit(ERROR_EXEC);
         }
         /* Keep it if open() reused fd 1 or 2; dup2 now owns that descriptor. */
