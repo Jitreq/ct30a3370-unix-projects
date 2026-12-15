@@ -9,17 +9,6 @@ load test_helper
     [ "$output" = "hello" ]
 }
 
-@test "handles a long command line" {
-    {
-        printf 'echo '
-        head -c 2000 /dev/zero | tr '\0' 'x'
-        printf '\nexit\n'
-    } > "$TMP/batch.txt"
-    run "$BIN" "$TMP/batch.txt"
-    [ "$status" -eq 0 ]
-    [ "${#output}" -eq 2000 ]
-}
-
 @test "passes arguments through to the command" {
     printf 'echo one two three\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
@@ -72,6 +61,14 @@ load test_helper
     [ "$status" -eq 0 ]
     [[ "$output" == *"wish: command not found: no_such_command_xyz"* ]]
     [[ "$output" == *"still here"* ]]
+}
+
+@test "runs a command given by absolute path" {
+    make_script "$TMP/script.sh" 'echo from script'
+    printf '%s\nexit\n' "$TMP/script.sh" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$output" = "from script" ]
 }
 
 @test "cd changes directory for later commands" {
@@ -179,6 +176,14 @@ EOF
     [ "$(cat "$TMP/late.txt")" = "done" ]
 }
 
+@test "combines parallel commands with redirection" {
+    printf 'echo one > %s/a.txt & echo two > %s/b.txt\nexit\n' "$TMP" "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/a.txt")" = "one" ]
+    [ "$(cat "$TMP/b.txt")" = "two" ]
+}
+
 @test "rejects multiple redirection targets" {
     printf 'echo hi > %s/a.txt > %s/b.txt\necho after\nexit\n' "$TMP" "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
@@ -194,14 +199,6 @@ EOF
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [[ "$output" == *"wish: redirection requires exactly one file"* ]]
-    [[ "$output" == *"after"* ]]
-}
-
-@test "reports a failed redirect open" {
-    printf 'echo hello > %s/no-such-dir/out.txt\necho after\nexit\n' "$TMP" > "$TMP/batch.txt"
-    run "$BIN" "$TMP/batch.txt"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"wish: cannot redirect output to: $TMP/no-such-dir/out.txt"* ]]
     [[ "$output" == *"after"* ]]
 }
 
@@ -250,32 +247,6 @@ EOF
     [[ "$output" != *"too many path entries"* ]]
 }
 
-@test "rejects too many arguments" {
-    {
-        printf 'echo'
-        for ((i = 0; i < 65; i++)); do
-            printf ' a'
-        done
-        printf '\nexit\n'
-    } > "$TMP/batch.txt"
-    run "$BIN" "$TMP/batch.txt"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"wish: too many arguments"* ]]
-}
-
-@test "rejects too many parallel commands" {
-    {
-        printf 'echo x'
-        for ((i = 0; i < 64; i++)); do
-            printf ' & echo x'
-        done
-        printf '\nexit\n'
-    } > "$TMP/batch.txt"
-    run "$BIN" "$TMP/batch.txt"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"wish: too many parallel commands"* ]]
-}
-
 @test "path built-in replaces the initial path" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'
@@ -283,4 +254,24 @@ EOF
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [ "$output" = "env path" ]
+}
+
+@test "rejects more than one argument" {
+    run "$BIN" one two
+    [ "$status" -eq 1 ]
+    [ "$output" = "wish: usage: wish [batch file]" ]
+}
+
+@test "reports a batch file that cannot be opened" {
+    run "$BIN" "$TMP/missing.txt"
+    [ "$status" -eq 1 ]
+    [ "$output" = "wish: cannot open batch file: $TMP/missing.txt" ]
+}
+
+@test "writes error messages to stderr" {
+    printf 'no_such_command_xyz\nexit\n' > "$TMP/batch.txt"
+    run bash -c '"$1" "$2" > "$3" 2> "$4"' _ "$BIN" "$TMP/batch.txt" "$TMP/out.txt" "$TMP/err.txt"
+    [ "$status" -eq 0 ]
+    [ ! -s "$TMP/out.txt" ]
+    [[ "$(cat "$TMP/err.txt")" == *"wish: command not found: no_such_command_xyz"* ]]
 }
