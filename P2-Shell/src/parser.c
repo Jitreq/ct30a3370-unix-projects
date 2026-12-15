@@ -77,6 +77,17 @@ static ErrorKind parse_redirect(Parser *parser) {
     return ERR_NONE;
 }
 
+static ErrorKind parse_ampersand(Parser *parser) {
+    if (parser->count + 1 >= (size_t)MAX_COMMANDS) {
+        return ERR_NONE;
+    }
+    parser->count++;
+    parser->command = &parser->list->commands[parser->count];
+    parser->command->argc = 0;
+    parser->command->redirect = NULL;
+    return ERR_NONE;
+}
+
 ErrorKind parse_line(char *line, CommandList *list) {
     Parser parser;
     ErrorKind error;
@@ -97,17 +108,24 @@ ErrorKind parse_line(char *line, CommandList *list) {
         }
         if (kind == TOKEN_WORD) {
             error = parse_word(&parser);
-        } else if (op == '>') {
-            error = parse_redirect(&parser);
+        } else if (op == '&') {
+            error = parse_ampersand(&parser);
         } else {
-            continue;
+            error = parse_redirect(&parser);
         }
         if (error != ERR_NONE) {
             return error;
         }
     }
 
-    parser.command->args[parser.command->argc] = NULL;
-    list->count = parser.command->argc > 0 ? 1 : 0;
+    /* Blank or whitespace-only line: valid, nothing to run. */
+    if (parser.count == 0 && parser.command->argc == 0) {
+        list->count = 0;
+        return ERR_NONE;
+    }
+    for (size_t i = 0; i <= parser.count; i++) {
+        list->commands[i].args[list->commands[i].argc] = NULL;
+    }
+    list->count = parser.count + 1;
     return ERR_NONE;
 }

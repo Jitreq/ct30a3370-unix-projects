@@ -13,6 +13,7 @@ typedef struct Command {
     char *redirect;
 } Command;
 
+/* A line holds one or more commands split on '&'. */
 typedef struct CommandList {
     Command commands[MAX_COMMANDS];
     size_t count;

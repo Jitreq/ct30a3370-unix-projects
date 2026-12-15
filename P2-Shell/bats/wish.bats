@@ -135,6 +135,15 @@ load test_helper
     [ "$(cat "$TMP/out.txt")" = "hi" ]
 }
 
+@test "runs parallel commands" {
+    printf 'echo one & echo two & echo three\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"one"* ]]
+    [[ "$output" == *"two"* ]]
+    [[ "$output" == *"three"* ]]
+}
+
 @test "starts with /bin as its only search directory" {
     mkdir -p "$TMP/bin"
     make_script "$TMP/bin/envcmd" 'echo env path'
