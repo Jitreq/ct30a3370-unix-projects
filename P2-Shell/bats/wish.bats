@@ -157,6 +157,24 @@ EOF
     [ "$(cat "$TMP/late.txt")" = "done" ]
 }
 
+@test "rejects multiple redirection targets" {
+    printf 'echo hi > %s/a.txt > %s/b.txt\necho after\nexit\n' "$TMP" "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: redirection requires exactly one file"* ]]
+    [[ "$output" == *"after"* ]]
+    [ ! -e "$TMP/a.txt" ]
+    [ ! -e "$TMP/b.txt" ]
+}
+
+@test "rejects a redirection without a target" {
+    printf 'echo hi >\necho after\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: redirection requires exactly one file"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
 @test "rejects a leading empty command before '&'" {
     printf '& echo hi\necho after\nexit\n' > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"

@@ -56,6 +56,9 @@ static TokenKind next_token(Cursor *cursor, char *op) {
 }
 
 static ErrorKind parse_word(Parser *parser) {
+    if (parser->command->redirect != NULL) {
+        return ERR_REDIRECT_SYNTAX;
+    }
     if (parser->command->argc >= (size_t)MAX_ARGS) {
         finish_word(&parser->cursor);
         return ERR_NONE;
@@ -67,10 +70,14 @@ static ErrorKind parse_word(Parser *parser) {
 }
 
 static ErrorKind parse_redirect(Parser *parser) {
+    /* '>' needs a command word, one target, and no earlier target. */
+    if (parser->command->argc == 0 || parser->command->redirect != NULL) {
+        return ERR_REDIRECT_SYNTAX;
+    }
     parser->cursor.at += strspn(parser->cursor.at, " \t");
     if (*parser->cursor.at == '\0' || *parser->cursor.at == '\n' || *parser->cursor.at == '>' ||
         *parser->cursor.at == '&') {
-        return ERR_NONE;
+        return ERR_REDIRECT_SYNTAX;
     }
     parser->command->redirect = parser->cursor.at;
     finish_word(&parser->cursor);

@@ -25,6 +25,9 @@ void error_report(ErrorKind kind, const char *detail) {
         case ERR_READ:
             write_message("wish: failed to read input\n", NULL, detail);
             break;
+        case ERR_REDIRECT_SYNTAX:
+            write_message("wish: redirection requires exactly one file\n", NULL, detail);
+            break;
         case ERR_EMPTY_COMMAND:
             write_message("wish: empty command around '&'\n", NULL, detail);
             break;
