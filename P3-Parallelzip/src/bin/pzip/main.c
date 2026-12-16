@@ -2,13 +2,32 @@
 #include "codes.h"
 #include "error.h"
 #include "rle.h"
+#include "workers.h"
 
+#include <assert.h>
 #include <common.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #include <unistd.h>
+
+/* One chunk plus its encoded output (worst case 5 bytes per byte). */
+typedef struct Job {
+    unsigned char in[RLE_CHUNK_SIZE];
+    size_t in_len;
+    unsigned char out[RLE_CHUNK_SIZE * RLE_MAX_FACTOR];
+    size_t out_len;
+} Job;
+
+static void encode_job(void *argument) {
+    Job *job = argument;
+
+    assert(job != NULL);
+    assert(job->in_len <= (size_t)RLE_CHUNK_SIZE);
+    job->out_len = rle_encode(job->in, job->in_len, job->out);
+    assert(job->out_len <= sizeof job->out);
+}
 
 typedef struct Pending {
     bool has;
@@ -59,8 +78,9 @@ static bool merge_encoded(Pending *pending, const unsigned char *data, size_t le
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "pzip");
     unsigned char input[RLE_CHUNK_SIZE];
-    unsigned char encoded[RLE_CHUNK_SIZE * RLE_MAX_FACTOR];
     Pending pending = {false, 0, 0};
+    Job job;
+    WorkerPool pool;
     int output = STDOUT_FILENO;
     bool close_output = false;
 
@@ -70,6 +90,9 @@ int main(int argc, char *argv[]) {
             fatal_error("pzip", ERROR_FILE_NOT_FOUND, opts.output);
         }
         close_output = true;
+    }
+    if (!pool_init(&pool, 1, &job, sizeof job, encode_job)) {
+        fatal_error("pzip", ERROR_THREAD, NULL);
     }
     for (size_t index = 0; index < opts.count; index++) {
         int fd = open(opts.paths[index], O_RDONLY);
@@ -87,14 +110,18 @@ int main(int argc, char *argv[]) {
             if (length == 0) {
                 break;
             }
-            size_t size = rle_encode(input, (size_t)length, encoded);
-            if (!merge_encoded(&pending, encoded, size, output)) {
+            (void)memcpy(job.in, input, (size_t)length);
+            job.in_len = (size_t)length;
+            pool_submit(&pool, 0);
+            pool_wait(&pool, 0);
+            if (!merge_encoded(&pending, job.out, job.out_len, output)) {
                 (void)close(fd);
                 fatal_error("pzip", ERROR_WRITE, NULL);
             }
         }
         (void)close(fd);
     }
+    pool_stop(&pool);
     if (!write_pending(&pending, output)) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
