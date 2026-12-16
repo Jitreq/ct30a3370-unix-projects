@@ -60,21 +60,26 @@ static bool flush_buffer(RleWriter *writer) {
 }
 
 static bool put_pending(RleWriter *writer) {
-    uint32_t part = (uint32_t)writer->count;
+    uint64_t count = writer->count;
     unsigned char byte = (unsigned char)writer->byte;
 
     assert(writer != NULL);
     assert(writer->pending);
     assert(writer->count > 0);
-    if (writer->failed) {
-        return false;
+    while (count > 0) {
+        uint32_t part = count > UINT32_MAX ? UINT32_MAX : (uint32_t)count;
+
+        if (writer->failed) {
+            return false;
+        }
+        if (writer->used + RLE_RUN_SIZE > sizeof writer->buffer && !flush_buffer(writer)) {
+            return false;
+        }
+        (void)memcpy(writer->buffer + writer->used, &part, sizeof part);
+        writer->buffer[writer->used + sizeof part] = byte;
+        writer->used += RLE_RUN_SIZE;
+        count -= part;
     }
-    if (writer->used + RLE_RUN_SIZE > sizeof writer->buffer && !flush_buffer(writer)) {
-        return false;
-    }
-    (void)memcpy(writer->buffer + writer->used, &part, sizeof part);
-    writer->buffer[writer->used + sizeof part] = byte;
-    writer->used += RLE_RUN_SIZE;
     return true;
 }
 
