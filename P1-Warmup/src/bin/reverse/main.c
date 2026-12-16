@@ -4,6 +4,7 @@
 #include "stream.h"
 
 #include <assert.h>
+#include <common.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -114,18 +115,12 @@ int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "reverse");
     FILE *input;
     FILE *output;
-    struct stat input_info;
-    struct stat output_info;
     off_t size;
 
     input = open_input(&opts);
-    if (opts.output != NULL) {
-        if (opts.input != NULL && stat(opts.input, &input_info) == 0 &&
-            stat(opts.output, &output_info) == 0 && input_info.st_dev == output_info.st_dev &&
-            input_info.st_ino == output_info.st_ino) {
-            (void)fclose(input);
-            fatal_same_file();
-        }
+    if (opts.output != NULL && opts.input != NULL && same_file_path(opts.input, opts.output)) {
+        (void)fclose(input);
+        fatal_same_file();
     }
     output = open_output(&opts);
     size = prepare_input(&input);

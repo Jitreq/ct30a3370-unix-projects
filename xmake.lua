@@ -66,6 +66,7 @@ target("reverse")
     add_files("P1-Warmup/src/**.c")
     add_includedirs("P1-Warmup/src")
     add_defines("_GNU_SOURCE")
+    add_deps("common")
     set_targetdir("build")
     add_test_suite("P1-Warmup")
 
