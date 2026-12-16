@@ -5,13 +5,62 @@
 
 #include <common.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 #include <unistd.h>
+
+typedef struct Pending {
+    bool has;
+    unsigned char byte;
+    uint64_t count;
+} Pending;
+
+static bool write_pending(Pending *pending, int output) {
+    while (pending->has && pending->count > 0) {
+        uint32_t part = pending->count > UINT32_MAX ? UINT32_MAX : (uint32_t)pending->count;
+        unsigned char record[RLE_RUN_SIZE];
+
+        (void)memcpy(record, &part, sizeof part);
+        record[sizeof part] = pending->byte;
+        if (!write_all(output, record, sizeof record)) {
+            return false;
+        }
+        pending->count -= part;
+    }
+    pending->has = false;
+    return true;
+}
+
+static bool merge_encoded(Pending *pending, const unsigned char *data, size_t length, int output) {
+    for (size_t offset = 0; offset < length; offset += RLE_RUN_SIZE) {
+        uint32_t count;
+        unsigned char byte;
+
+        (void)memcpy(&count, data + offset, sizeof count);
+        byte = data[offset + sizeof count];
+        if (count == 0) {
+            continue;
+        }
+        if (pending->has && pending->byte == byte) {
+            pending->count += count;
+            continue;
+        }
+        if (pending->has && !write_pending(pending, output)) {
+            return false;
+        }
+        pending->has = true;
+        pending->byte = byte;
+        pending->count = count;
+    }
+    return true;
+}
 
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "pzip");
     unsigned char input[RLE_CHUNK_SIZE];
     unsigned char encoded[RLE_CHUNK_SIZE * RLE_MAX_FACTOR];
+    Pending pending = {false, 0, 0};
     int fd = open(opts.paths[0], O_RDONLY);
 
     if (fd < 0) {
@@ -28,10 +77,14 @@ int main(int argc, char *argv[]) {
             break;
         }
         size_t size = rle_encode(input, (size_t)length, encoded);
-        if (!write_all(STDOUT_FILENO, encoded, size)) {
+        if (!merge_encoded(&pending, encoded, size, STDOUT_FILENO)) {
             (void)close(fd);
             fatal_error("pzip", ERROR_WRITE, NULL);
         }
+    }
+    if (!write_pending(&pending, STDOUT_FILENO)) {
+        (void)close(fd);
+        fatal_error("pzip", ERROR_WRITE, NULL);
     }
     (void)close(fd);
     return SUCCESS;
