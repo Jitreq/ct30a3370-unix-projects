@@ -225,3 +225,14 @@ load test_helper
     [ "$status" -eq 0 ]
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
+
+@test "follows an explicit symlink argument" {
+    printf 'aa' > "$TMP/target.txt"
+    ln -s target.txt "$TMP/link.txt"
+    write_run 2 97 > "$TMP/expected.z"
+
+    pzip_to_file "$TMP/link.txt"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
