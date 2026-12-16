@@ -91,6 +91,9 @@ bool rle_writer_push(RleWriter *writer, const unsigned char *runs, size_t length
 
         (void)memcpy(&count, runs + offset, sizeof count);
         byte = runs[offset + sizeof count];
+        if (count == 0) {
+            continue;
+        }
         if (writer->pending && writer->byte == byte) {
             writer->count += count;
             continue;
