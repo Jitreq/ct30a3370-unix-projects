@@ -243,3 +243,11 @@ load test_helper
     [ "$output" = "pzip: cannot open file '$TMP/missing.txt'" ]
     [ ! -e "$TMP/out.z" ]
 }
+
+@test "rejects a fifo input without blocking" {
+    mkfifo "$TMP/fifo"
+    run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/fifo"
+    [ "$status" -eq 5 ]
+    [ "$output" = "pzip: read failed" ]
+    [ ! -e "$TMP/out.z" ]
+}
