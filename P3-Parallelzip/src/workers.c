@@ -52,6 +52,8 @@ static void *worker_main(void *argument) {
 }
 
 bool pool_init(WorkerPool *pool, size_t slots, void *jobs, size_t stride, void (*fn)(void *)) {
+    size_t created = 0;
+
     assert(pool != NULL);
     assert(jobs != NULL);
     assert(stride > 0);
@@ -71,15 +73,32 @@ bool pool_init(WorkerPool *pool, size_t slots, void *jobs, size_t stride, void (
         return false;
     }
     if (pthread_cond_init(&pool->work_ready, NULL) != 0) {
+        (void)pthread_mutex_destroy(&pool->mutex);
         return false;
     }
     if (pthread_cond_init(&pool->work_done, NULL) != 0) {
+        (void)pthread_cond_destroy(&pool->work_ready);
+        (void)pthread_mutex_destroy(&pool->mutex);
         return false;
     }
     for (size_t i = 0; i < slots; i++) {
         if (pthread_create(&pool->threads[i], NULL, worker_main, pool) != 0) {
-            return false;
+            break;
         }
+        created++;
+    }
+    if (created != slots) {
+        pthread_mutex_lock(&pool->mutex);
+        pool->stop = true;
+        pthread_cond_broadcast(&pool->work_ready);
+        pthread_mutex_unlock(&pool->mutex);
+        for (size_t i = 0; i < created; i++) {
+            (void)pthread_join(pool->threads[i], NULL);
+        }
+        (void)pthread_cond_destroy(&pool->work_done);
+        (void)pthread_cond_destroy(&pool->work_ready);
+        (void)pthread_mutex_destroy(&pool->mutex);
+        return false;
     }
     return true;
 }
