@@ -74,6 +74,7 @@ target("wish")
     add_rules("project.c")
     add_files("P2-Shell/src/**.c")
     add_includedirs("P2-Shell/src")
+    add_deps("common")
     set_targetdir("build")
     add_test_suite("P2-Shell")
 
