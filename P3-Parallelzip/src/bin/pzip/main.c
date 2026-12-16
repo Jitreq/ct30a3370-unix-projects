@@ -21,17 +21,10 @@ typedef struct Job {
     size_t out_len;
 } Job;
 
-typedef struct Pending {
-    bool has;
-    unsigned char byte;
-    uint64_t count;
-} Pending;
-
 typedef struct PzipState {
     Job *jobs;
     WorkerPool pool;
-    Pending pending;
-    int output;
+    RleWriter writer;
     size_t slots;
     size_t next_fill;
     size_t next_drain;
@@ -46,52 +39,12 @@ static void encode_job(void *argument) {
     assert(job->out_len <= sizeof job->out);
 }
 
-static bool write_pending(Pending *pending, int output) {
-    while (pending->has && pending->count > 0) {
-        uint32_t part = pending->count > UINT32_MAX ? UINT32_MAX : (uint32_t)pending->count;
-        unsigned char record[RLE_RUN_SIZE];
-
-        (void)memcpy(record, &part, sizeof part);
-        record[sizeof part] = pending->byte;
-        if (!write_all(output, record, sizeof record)) {
-            return false;
-        }
-        pending->count -= part;
-    }
-    pending->has = false;
-    return true;
-}
-
-static bool merge_encoded(Pending *pending, const unsigned char *data, size_t length, int output) {
-    for (size_t offset = 0; offset < length; offset += RLE_RUN_SIZE) {
-        uint32_t count;
-        unsigned char byte;
-
-        (void)memcpy(&count, data + offset, sizeof count);
-        byte = data[offset + sizeof count];
-        if (count == 0) {
-            continue;
-        }
-        if (pending->has && pending->byte == byte) {
-            pending->count += count;
-            continue;
-        }
-        if (pending->has && !write_pending(pending, output)) {
-            return false;
-        }
-        pending->has = true;
-        pending->byte = byte;
-        pending->count = count;
-    }
-    return true;
-}
-
 static void drain_one(PzipState *state) {
     size_t index = state->next_drain;
     Job *job = pool_job(&state->pool, index);
 
     pool_wait(&state->pool, index);
-    if (!merge_encoded(&state->pending, job->out, job->out_len, state->output)) {
+    if (!rle_writer_push(&state->writer, job->out, job->out_len)) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
     state->next_drain++;
@@ -133,7 +86,6 @@ int main(int argc, char *argv[]) {
         }
         close_output = true;
     }
-    state.output = output;
     state.slots = worker_count(SIZE_MAX);
     state.jobs = malloc(state.slots * sizeof(Job));
     if (state.jobs == NULL) {
@@ -142,6 +94,7 @@ int main(int argc, char *argv[]) {
     if (!pool_init(&state.pool, state.slots, state.jobs, sizeof(Job), encode_job)) {
         fatal_error("pzip", ERROR_THREAD, NULL);
     }
+    rle_writer_init(&state.writer, output);
     for (size_t index = 0; index < opts.count; index++) {
         int fd = open(opts.paths[index], O_RDONLY);
 
@@ -163,7 +116,7 @@ int main(int argc, char *argv[]) {
         (void)close(fd);
     }
     finish_pool(&state);
-    if (!write_pending(&state.pending, output)) {
+    if (!rle_writer_finish(&state.writer)) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
     free(state.jobs);
