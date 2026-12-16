@@ -251,3 +251,14 @@ load test_helper
     [ "$output" = "pzip: read failed" ]
     [ ! -e "$TMP/out.z" ]
 }
+
+@test "does not include an output file created inside a directory input" {
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.bin"
+    write_run 2 97 > "$TMP/expected.z"
+
+    run timeout 5 "$BIN" -o "$TMP/tree/zzz.z" "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/tree/zzz.z" "$TMP/expected.z"
+}
