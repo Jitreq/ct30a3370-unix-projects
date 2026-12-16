@@ -1,3 +1,4 @@
+/* pzip: run-length compress files through a worker pool. */
 #include "cli.h"
 #include "codes.h"
 #include "error.h"
@@ -6,14 +7,21 @@
 
 #include <assert.h>
 #include <common.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <fts.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 
+enum { FTS_ROOT_LEVEL = 0 };
+
+/* One chunk plus its encoded output (worst case 5 bytes per byte). */
 typedef struct Job {
     unsigned char in[RLE_CHUNK_SIZE];
     size_t in_len;
@@ -21,6 +29,7 @@ typedef struct Job {
     size_t out_len;
 } Job;
 
+/* Ring of chunk slots; next_fill/next_drain are stream indexes. */
 typedef struct PzipState {
     Job *jobs;
     WorkerPool pool;
@@ -29,6 +38,8 @@ typedef struct PzipState {
     size_t next_fill;
     size_t next_drain;
 } PzipState;
+
+typedef void (*VisitFn)(const char *path, void *context);
 
 static void encode_job(void *argument) {
     Job *job = argument;
@@ -39,10 +50,15 @@ static void encode_job(void *argument) {
     assert(job->out_len <= sizeof job->out);
 }
 
+/* Wait for the oldest encoded chunk, merge it, advance the drain index. */
 static void drain_one(PzipState *state) {
-    size_t index = state->next_drain;
-    Job *job = pool_job(&state->pool, index);
+    size_t index;
+    Job *job;
 
+    assert(state != NULL);
+    assert(state->next_drain < state->next_fill);
+    index = state->next_drain;
+    job = pool_job(&state->pool, index);
     pool_wait(&state->pool, index);
     if (!rle_writer_push(&state->writer, job->out, job->out_len)) {
         fatal_error("pzip", ERROR_WRITE, NULL);
@@ -50,13 +66,19 @@ static void drain_one(PzipState *state) {
     state->next_drain++;
 }
 
+/* Fill a free slot; if the ring is full, drain one first. */
 static void submit_chunk(PzipState *state, const unsigned char *data, size_t length) {
-    size_t index;
     Job *job;
+    size_t index;
 
+    assert(state != NULL);
+    assert(data != NULL);
+    assert(length > 0 && length <= (size_t)RLE_CHUNK_SIZE);
+    /* Ring full: drain the oldest slot before reusing it. */
     if (state->next_fill - state->next_drain == state->slots) {
         drain_one(state);
     }
+    assert(state->next_fill - state->next_drain < state->slots);
     index = state->next_fill;
     job = pool_job(&state->pool, index);
     (void)memcpy(job->in, data, length);
@@ -65,27 +87,200 @@ static void submit_chunk(PzipState *state, const unsigned char *data, size_t len
     state->next_fill++;
 }
 
+/* Drain remaining chunks and join the workers. */
 static void finish_pool(PzipState *state) {
+    assert(state != NULL);
     while (state->next_drain < state->next_fill) {
         drain_one(state);
     }
     pool_stop(&state->pool);
 }
 
+static int compare_names(const FTSENT **first, const FTSENT **second) {
+    return strcmp((*first)->fts_name, (*second)->fts_name);
+}
+
+/* fts gives sorted recursion; hidden entries and symlinks are skipped. */
+static bool walk_directory(char *path, VisitFn visit, void *context) {
+    char *paths[2] = {path, NULL};
+    FTS *tree = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR | FTS_COMFOLLOW, compare_names);
+    FTSENT *entry;
+    bool ok = true;
+
+    if (tree == NULL) {
+        return false;
+    }
+    errno = 0;
+    while ((entry = fts_read(tree)) != NULL) {
+        if (entry->fts_info == FTS_DNR || entry->fts_info == FTS_ERR || entry->fts_info == FTS_NS) {
+            ok = false;
+            break;
+        }
+        if (entry->fts_level == FTS_ROOT_LEVEL) {
+            continue;
+        }
+        /* Skip hidden entries; hidden directories need FTS_SKIP to stop descent. */
+        if (entry->fts_name[0] == '.') {
+            if (entry->fts_info == FTS_D) {
+                (void)fts_set(tree, entry, FTS_SKIP);
+            }
+            continue;
+        }
+        if (entry->fts_info == FTS_F) {
+            visit(entry->fts_path, context);
+        } else if (entry->fts_info != FTS_D && entry->fts_info != FTS_DP &&
+                   entry->fts_info != FTS_SL && entry->fts_info != FTS_SLNONE) {
+            /* Directories are traversed; symlinks are skipped. */
+            ok = false;
+            break;
+        }
+    }
+    if (entry == NULL && errno != 0) {
+        ok = false;
+    }
+    (void)fts_close(tree);
+    return ok;
+}
+
+/* Walk arguments in order; directories expand sorted via fts. */
+static bool walk_inputs(const Options *opts, VisitFn visit, void *context) {
+    for (size_t i = 0; i < opts->count; i++) {
+        struct stat info;
+
+        /* Directories expand sorted; explicit files are visited as-is. */
+        if (stat(opts->paths[i], &info) == 0 && S_ISDIR(info.st_mode)) {
+            if (!walk_directory(opts->paths[i], visit, context)) {
+                return false;
+            }
+        } else {
+            visit(opts->paths[i], context);
+        }
+    }
+    return true;
+}
+
+typedef struct InputList {
+    char **paths;
+    size_t count;
+    size_t capacity;
+} InputList;
+
+typedef struct ValidateContext {
+    bool check_same;
+    struct stat output_stat;
+    InputList *inputs;
+} ValidateContext;
+
+/* Copy one validated input path into the ordered list. */
+static void append_input(InputList *list, const char *path) {
+    size_t length;
+    char *copy;
+
+    assert(list != NULL);
+    assert(path != NULL);
+    if (list->count == list->capacity) {
+        size_t capacity = list->capacity == 0 ? 16 : list->capacity * 2;
+        char **paths = realloc(list->paths, capacity * sizeof *paths);
+
+        if (paths == NULL) {
+            fatal_error("pzip", ERROR_MEMORY_ALLOCATION, NULL);
+        }
+        list->paths = paths;
+        list->capacity = capacity;
+    }
+    length = strlen(path) + 1;
+    copy = malloc(length);
+    if (copy == NULL) {
+        fatal_error("pzip", ERROR_MEMORY_ALLOCATION, NULL);
+    }
+    (void)memcpy(copy, path, length);
+    list->paths[list->count] = copy;
+    list->count++;
+}
+
+static void free_inputs(InputList *list) {
+    assert(list != NULL);
+    for (size_t i = 0; i < list->count; i++) {
+        free(list->paths[i]);
+    }
+    free(list->paths);
+    list->paths = NULL;
+    list->count = 0;
+    list->capacity = 0;
+}
+
+/* Check every regular file before output is opened/truncated. */
+static void validate_visit(const char *path, void *context) {
+    ValidateContext *check = context;
+    struct stat info;
+    int fd;
+
+    assert(check != NULL);
+    assert(check->inputs != NULL);
+    fd = open(path, O_RDONLY | O_NONBLOCK);
+    if (fd < 0) {
+        fatal_error("pzip", ERROR_FILE_NOT_FOUND, path);
+    }
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        (void)close(fd);
+        fatal_error("pzip", ERROR_READ, NULL);
+    }
+    (void)close(fd);
+    if (check->check_same && info.st_dev == check->output_stat.st_dev &&
+        info.st_ino == check->output_stat.st_ino) {
+        fatal_error("pzip", ERROR_SAME_FILE, NULL);
+    }
+    append_input(check->inputs, path);
+}
+
+/* Read a file in 64 KiB chunks and feed the worker ring. */
+static void encode_visit(const char *path, void *context) {
+    PzipState *state = context;
+    unsigned char input[RLE_CHUNK_SIZE];
+    int fd = open(path, O_RDONLY | O_NONBLOCK);
+    if (fd < 0) {
+        fatal_error("pzip", ERROR_FILE_NOT_FOUND, path);
+    }
+    for (;;) {
+        ssize_t length = read_chunk(fd, input, sizeof input);
+
+        if (length < 0) {
+            (void)close(fd);
+            fatal_error("pzip", ERROR_READ, NULL);
+        }
+        if (length == 0) {
+            break;
+        }
+        submit_chunk(state, input, (size_t)length);
+    }
+    (void)close(fd);
+}
+
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "pzip");
+    InputList inputs = {0};
+    ValidateContext check = {false, {0}, &inputs};
     PzipState state = {0};
-    unsigned char input[RLE_CHUNK_SIZE];
     int output = STDOUT_FILENO;
     bool close_output = false;
+    bool stdout_output = output_is_stdout(opts.output);
 
-    if (!output_is_stdout(opts.output)) {
+    /* Check all inputs before opening/truncating the output. */
+    if (!stdout_output && stat(opts.output, &check.output_stat) == 0) {
+        check.check_same = true;
+    }
+    if (!walk_inputs(&opts, validate_visit, &check)) {
+        fatal_error("pzip", ERROR_READ, NULL);
+    }
+    if (!stdout_output) {
         output = open(opts.output, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
         if (output < 0) {
             fatal_error("pzip", ERROR_FILE_NOT_FOUND, opts.output);
         }
         close_output = true;
     }
+
+    /* One slot per worker. */
     state.slots = worker_count(SIZE_MAX);
     state.jobs = malloc(state.slots * sizeof(Job));
     if (state.jobs == NULL) {
@@ -95,31 +290,15 @@ int main(int argc, char *argv[]) {
         fatal_error("pzip", ERROR_THREAD, NULL);
     }
     rle_writer_init(&state.writer, output);
-    for (size_t index = 0; index < opts.count; index++) {
-        int fd = open(opts.paths[index], O_RDONLY);
-
-        if (fd < 0) {
-            fatal_error("pzip", ERROR_FILE_NOT_FOUND, opts.paths[index]);
-        }
-        for (;;) {
-            ssize_t length = read_chunk(fd, input, sizeof input);
-
-            if (length < 0) {
-                (void)close(fd);
-                fatal_error("pzip", ERROR_READ, NULL);
-            }
-            if (length == 0) {
-                break;
-            }
-            submit_chunk(&state, input, (size_t)length);
-        }
-        (void)close(fd);
+    for (size_t i = 0; i < inputs.count; i++) {
+        encode_visit(inputs.paths[i], &state);
     }
     finish_pool(&state);
     if (!rle_writer_finish(&state.writer)) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
     free(state.jobs);
+    free_inputs(&inputs);
     if (close_output && close(output) != 0) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }

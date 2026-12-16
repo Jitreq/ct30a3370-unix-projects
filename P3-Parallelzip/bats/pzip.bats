@@ -169,3 +169,34 @@ load test_helper
     [ "$status" -eq 2 ]
     [ "$output" = "pzip: cannot open file '$TMP/missing.txt'" ]
 }
+
+@test "expands a directory recursively in sorted order" {
+    mkdir -p "$TMP/tree/sub"
+    printf 'aa' > "$TMP/tree/a.txt"
+    printf 'bb' > "$TMP/tree/sub/b.txt"
+    printf 'cc' > "$TMP/tree/.hidden"
+    {
+        write_run 2 97
+        write_run 2 98
+    } > "$TMP/expected.z"
+
+    pzip_to_file "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
+
+@test "keeps file arguments before directory entries" {
+    printf 'xx' > "$TMP/first.txt"
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+    {
+        write_run 2 120
+        write_run 2 97
+    } > "$TMP/expected.z"
+
+    pzip_to_file "$TMP/first.txt" "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
