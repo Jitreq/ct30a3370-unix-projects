@@ -236,3 +236,10 @@ load test_helper
     [ "$status" -eq 0 ]
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
+
+@test "does not create output when an input is missing" {
+    run "$BIN" -o "$TMP/out.z" "$TMP/missing.txt"
+    [ "$status" -eq 2 ]
+    [ "$output" = "pzip: cannot open file '$TMP/missing.txt'" ]
+    [ ! -e "$TMP/out.z" ]
+}
