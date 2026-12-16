@@ -9,16 +9,33 @@
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
-/* One chunk plus its encoded output (worst case 5 bytes per byte). */
 typedef struct Job {
     unsigned char in[RLE_CHUNK_SIZE];
     size_t in_len;
     unsigned char out[RLE_CHUNK_SIZE * RLE_MAX_FACTOR];
     size_t out_len;
 } Job;
+
+typedef struct Pending {
+    bool has;
+    unsigned char byte;
+    uint64_t count;
+} Pending;
+
+typedef struct PzipState {
+    Job *jobs;
+    WorkerPool pool;
+    Pending pending;
+    int output;
+    size_t slots;
+    size_t next_fill;
+    size_t next_drain;
+} PzipState;
 
 static void encode_job(void *argument) {
     Job *job = argument;
@@ -28,12 +45,6 @@ static void encode_job(void *argument) {
     job->out_len = rle_encode(job->in, job->in_len, job->out);
     assert(job->out_len <= sizeof job->out);
 }
-
-typedef struct Pending {
-    bool has;
-    unsigned char byte;
-    uint64_t count;
-} Pending;
 
 static bool write_pending(Pending *pending, int output) {
     while (pending->has && pending->count > 0) {
@@ -75,12 +86,38 @@ static bool merge_encoded(Pending *pending, const unsigned char *data, size_t le
     return true;
 }
 
+static void drain_one(PzipState *state) {
+    size_t index = state->next_drain;
+    Job *job = pool_job(&state->pool, index);
+
+    pool_wait(&state->pool, index);
+    if (!merge_encoded(&state->pending, job->out, job->out_len, state->output)) {
+        fatal_error("pzip", ERROR_WRITE, NULL);
+    }
+    state->next_drain++;
+}
+
+static void submit_chunk(PzipState *state, const unsigned char *data, size_t length) {
+    size_t index = state->next_fill;
+    Job *job = pool_job(&state->pool, index);
+
+    (void)memcpy(job->in, data, length);
+    job->in_len = length;
+    pool_submit(&state->pool, index);
+    state->next_fill++;
+}
+
+static void finish_pool(PzipState *state) {
+    while (state->next_drain < state->next_fill) {
+        drain_one(state);
+    }
+    pool_stop(&state->pool);
+}
+
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "pzip");
+    PzipState state = {0};
     unsigned char input[RLE_CHUNK_SIZE];
-    Pending pending = {false, 0, 0};
-    Job job;
-    WorkerPool pool;
     int output = STDOUT_FILENO;
     bool close_output = false;
 
@@ -91,7 +128,13 @@ int main(int argc, char *argv[]) {
         }
         close_output = true;
     }
-    if (!pool_init(&pool, 1, &job, sizeof job, encode_job)) {
+    state.output = output;
+    state.slots = worker_count(SIZE_MAX);
+    state.jobs = malloc(state.slots * sizeof(Job));
+    if (state.jobs == NULL) {
+        fatal_error("pzip", ERROR_MEMORY_ALLOCATION, NULL);
+    }
+    if (!pool_init(&state.pool, state.slots, state.jobs, sizeof(Job), encode_job)) {
         fatal_error("pzip", ERROR_THREAD, NULL);
     }
     for (size_t index = 0; index < opts.count; index++) {
@@ -110,21 +153,15 @@ int main(int argc, char *argv[]) {
             if (length == 0) {
                 break;
             }
-            (void)memcpy(job.in, input, (size_t)length);
-            job.in_len = (size_t)length;
-            pool_submit(&pool, 0);
-            pool_wait(&pool, 0);
-            if (!merge_encoded(&pending, job.out, job.out_len, output)) {
-                (void)close(fd);
-                fatal_error("pzip", ERROR_WRITE, NULL);
-            }
+            submit_chunk(&state, input, (size_t)length);
         }
         (void)close(fd);
     }
-    pool_stop(&pool);
-    if (!write_pending(&pending, output)) {
+    finish_pool(&state);
+    if (!write_pending(&state.pending, output)) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
+    free(state.jobs);
     if (close_output && close(output) != 0) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
