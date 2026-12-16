@@ -44,6 +44,7 @@ static void *worker_main(void *argument) {
         }
         pthread_mutex_unlock(&pool->mutex);
         pool->fn((char *)pool->jobs + found * pool->stride);
+        pthread_mutex_lock(&pool->mutex);
         pool->state[found] = WORKER_DONE;
         pthread_cond_broadcast(&pool->work_done);
     }
