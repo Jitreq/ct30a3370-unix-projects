@@ -262,3 +262,20 @@ load test_helper
     [ "$status" -eq 0 ]
     cmp "$TMP/tree/zzz.z" "$TMP/expected.z"
 }
+
+@test "rejects -o naming an input file" {
+    printf 'keep me\n' > "$TMP/in.txt"
+    run "$BIN" -o "$TMP/in.txt" "$TMP/in.txt"
+    [ "$status" -eq 8 ]
+    [ "$output" = "pzip: input and output must differ" ]
+    [ "$(cat "$TMP/in.txt")" = "keep me" ]
+}
+
+@test "rejects -o naming a file inside a directory input" {
+    mkdir -p "$TMP/tree"
+    printf 'keep me\n' > "$TMP/tree/a.txt"
+    run "$BIN" -o "$TMP/tree/a.txt" "$TMP/tree"
+    [ "$status" -eq 8 ]
+    [ "$output" = "pzip: input and output must differ" ]
+    [ "$(cat "$TMP/tree/a.txt")" = "keep me" ]
+}
