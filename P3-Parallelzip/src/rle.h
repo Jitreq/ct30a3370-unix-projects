@@ -9,10 +9,26 @@
 enum {
     RLE_RUN_SIZE = (int)sizeof(uint32_t) + 1,
     RLE_CHUNK_SIZE = 64 * 1024,
-    RLE_MAX_FACTOR = RLE_RUN_SIZE
+    RLE_MAX_FACTOR = RLE_RUN_SIZE,
+    RLE_BUFFER_SIZE = 64 * 1024
 };
 
 /* Encode one chunk into run records; length must be <= RLE_CHUNK_SIZE. */
 size_t rle_encode(const unsigned char *input, size_t length, unsigned char *output);
+
+/* Keeps the pending run so matching bytes across chunks and files merge. */
+typedef struct RleWriter {
+    int fd;
+    uint32_t byte;
+    uint64_t count;
+    bool pending;
+    bool failed;
+    unsigned char buffer[RLE_BUFFER_SIZE];
+    size_t used;
+} RleWriter;
+
+void rle_writer_init(RleWriter *writer, int fd);
+/* Flush the last run plus buffered records. */
+bool rle_writer_finish(RleWriter *writer);
 
 #endif // RLE_H

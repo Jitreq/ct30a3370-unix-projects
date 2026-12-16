@@ -4,6 +4,7 @@
 #include "rle.h"
 
 #include <assert.h>
+#include <common.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -31,4 +32,62 @@ size_t rle_encode(const unsigned char *input, size_t length, unsigned char *outp
         used += RLE_RUN_SIZE;
     }
     return used;
+}
+
+void rle_writer_init(RleWriter *writer, int fd) {
+    assert(writer != NULL);
+    assert(fd >= 0);
+    writer->fd = fd;
+    writer->byte = 0;
+    writer->count = 0;
+    writer->pending = false;
+    writer->failed = false;
+    writer->used = 0;
+}
+
+static bool flush_buffer(RleWriter *writer) {
+    assert(writer != NULL);
+    assert(writer->used <= sizeof writer->buffer);
+    if (writer->used > 0) {
+        if (!write_all(writer->fd, writer->buffer, writer->used)) {
+            writer->failed = true;
+            writer->used = 0;
+            return false;
+        }
+        writer->used = 0;
+    }
+    return true;
+}
+
+static bool put_pending(RleWriter *writer) {
+    uint32_t part = (uint32_t)writer->count;
+    unsigned char byte = (unsigned char)writer->byte;
+
+    assert(writer != NULL);
+    assert(writer->pending);
+    assert(writer->count > 0);
+    if (writer->failed) {
+        return false;
+    }
+    if (writer->used + RLE_RUN_SIZE > sizeof writer->buffer && !flush_buffer(writer)) {
+        return false;
+    }
+    (void)memcpy(writer->buffer + writer->used, &part, sizeof part);
+    writer->buffer[writer->used + sizeof part] = byte;
+    writer->used += RLE_RUN_SIZE;
+    return true;
+}
+
+bool rle_writer_finish(RleWriter *writer) {
+    assert(writer != NULL);
+    if (writer->failed) {
+        return false;
+    }
+    if (writer->pending && !put_pending(writer)) {
+        writer->failed = true;
+        return false;
+    }
+    writer->pending = false;
+    writer->count = 0;
+    return flush_buffer(writer);
 }
