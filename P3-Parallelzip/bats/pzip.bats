@@ -112,6 +112,40 @@ load test_helper
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
 
+@test "writes the archive to -o" {
+    printf 'aaa' > "$TMP/in.txt"
+    write_run 3 97 > "$TMP/expected.z"
+
+    run "$BIN" -o "$TMP/out.z" "$TMP/in.txt"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
+
+@test "treats -o - as stdout" {
+    printf 'aaa' > "$TMP/in.txt"
+    write_run 3 97 > "$TMP/expected.z"
+
+    pzip_to_file -o - "$TMP/in.txt"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
+
+@test "writes -o with multiple inputs" {
+    printf 'aa' > "$TMP/one.txt"
+    printf 'bb' > "$TMP/two.txt"
+    {
+        write_run 2 97
+        write_run 2 98
+    } > "$TMP/expected.z"
+
+    run "$BIN" -o "$TMP/out.z" "$TMP/one.txt" "$TMP/two.txt"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
+
 @test "prints usage with no arguments" {
     run "$BIN"
     [ "$status" -eq 1 ]
