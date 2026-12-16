@@ -79,6 +79,14 @@ target("wish")
     set_targetdir("build")
     add_test_suite("P2-Shell")
 
+target("pzip")
+    set_kind("binary")
+    add_rules("project.c")
+    add_files("P3-Parallelzip/src/*.c", "P3-Parallelzip/src/bin/pzip/*.c")
+    add_includedirs("P3-Parallelzip/src")
+    add_deps("common")
+    set_targetdir("build")
+
 task("test-valgrind")
     set_menu {
         usage = "xmake test-valgrind [tests]",
