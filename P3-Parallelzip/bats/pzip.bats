@@ -212,3 +212,16 @@ load test_helper
     [ "$status" -eq 0 ]
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
+
+@test "skips symlinks in directories and loops" {
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+    ln -s a.txt "$TMP/tree/link"
+    ln -s . "$TMP/tree/loop"
+    write_run 2 97 > "$TMP/expected.z"
+
+    pzip_to_file "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
