@@ -19,15 +19,34 @@ size_t worker_count(size_t jobs) {
     return count == 0 ? 1 : count;
 }
 
-/* Wait for work or stop; jobs are run by the worker loop. */
+/* Take the first ready slot, run its job without the lock, mark it done. */
 static void *worker_main(void *argument) {
     WorkerPool *pool = argument;
 
     pthread_mutex_lock(&pool->mutex);
-    while (!pool->stop) {
-        pthread_cond_wait(&pool->work_ready, &pool->mutex);
+    for (;;) {
+        size_t found = WORKER_MAX;
+
+        for (size_t i = 0; i < pool->slots; i++) {
+            if (pool->state[i] == WORKER_READY) {
+                found = i;
+                pool->state[i] = WORKER_WORKING;
+                break;
+            }
+        }
+        if (found == WORKER_MAX) {
+            if (pool->stop) {
+                pthread_mutex_unlock(&pool->mutex);
+                break;
+            }
+            pthread_cond_wait(&pool->work_ready, &pool->mutex);
+            continue;
+        }
+        pthread_mutex_unlock(&pool->mutex);
+        pool->fn((char *)pool->jobs + found * pool->stride);
+        pool->state[found] = WORKER_DONE;
+        pthread_cond_broadcast(&pool->work_done);
     }
-    pthread_mutex_unlock(&pool->mutex);
     return NULL;
 }
 
@@ -62,6 +81,38 @@ bool pool_init(WorkerPool *pool, size_t slots, void *jobs, size_t stride, void (
         }
     }
     return true;
+}
+
+void *pool_job(WorkerPool *pool, size_t index) {
+    assert(pool != NULL);
+    assert(pool->slots > 0);
+    assert(pool->jobs != NULL);
+    return (char *)pool->jobs + (index % pool->slots) * pool->stride;
+}
+
+void pool_submit(WorkerPool *pool, size_t index) {
+    assert(pool != NULL);
+    assert(pool->slots > 0 && pool->slots <= (size_t)WORKER_MAX);
+    pthread_mutex_lock(&pool->mutex);
+    assert(pool->state[index % pool->slots] == WORKER_FREE);
+    pool->state[index % pool->slots] = WORKER_READY;
+    pthread_cond_signal(&pool->work_ready);
+    pthread_mutex_unlock(&pool->mutex);
+}
+
+void pool_wait(WorkerPool *pool, size_t index) {
+    size_t slot;
+
+    assert(pool != NULL);
+    assert(pool->slots > 0);
+    slot = index % pool->slots;
+    pthread_mutex_lock(&pool->mutex);
+    assert(pool->state[slot] != WORKER_FREE);
+    while (pool->state[slot] != WORKER_DONE) {
+        pthread_cond_wait(&pool->work_done, &pool->mutex);
+    }
+    pool->state[slot] = WORKER_FREE;
+    pthread_mutex_unlock(&pool->mutex);
 }
 
 void pool_stop(WorkerPool *pool) {
