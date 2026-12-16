@@ -86,6 +86,7 @@ target("pzip")
     add_includedirs("P3-Parallelzip/src")
     add_deps("common")
     set_targetdir("build")
+    add_test_suite("P3-Parallelzip")
 
 task("test-valgrind")
     set_menu {
