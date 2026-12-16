@@ -98,9 +98,14 @@ static void drain_one(PzipState *state) {
 }
 
 static void submit_chunk(PzipState *state, const unsigned char *data, size_t length) {
-    size_t index = state->next_fill;
-    Job *job = pool_job(&state->pool, index);
+    size_t index;
+    Job *job;
 
+    if (state->next_fill - state->next_drain == state->slots) {
+        drain_one(state);
+    }
+    index = state->next_fill;
+    job = pool_job(&state->pool, index);
     (void)memcpy(job->in, data, length);
     job->in_len = length;
     pool_submit(&state->pool, index);
