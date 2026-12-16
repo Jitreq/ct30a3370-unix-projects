@@ -61,31 +61,32 @@ int main(int argc, char *argv[]) {
     unsigned char input[RLE_CHUNK_SIZE];
     unsigned char encoded[RLE_CHUNK_SIZE * RLE_MAX_FACTOR];
     Pending pending = {false, 0, 0};
-    int fd = open(opts.paths[0], O_RDONLY);
+    for (size_t index = 0; index < opts.count; index++) {
+        int fd = open(opts.paths[index], O_RDONLY);
 
-    if (fd < 0) {
-        fatal_error("pzip", ERROR_FILE_NOT_FOUND, opts.paths[0]);
-    }
-    for (;;) {
-        ssize_t length = read_chunk(fd, input, sizeof input);
+        if (fd < 0) {
+            fatal_error("pzip", ERROR_FILE_NOT_FOUND, opts.paths[index]);
+        }
+        for (;;) {
+            ssize_t length = read_chunk(fd, input, sizeof input);
 
-        if (length < 0) {
-            (void)close(fd);
-            fatal_error("pzip", ERROR_READ, NULL);
+            if (length < 0) {
+                (void)close(fd);
+                fatal_error("pzip", ERROR_READ, NULL);
+            }
+            if (length == 0) {
+                break;
+            }
+            size_t size = rle_encode(input, (size_t)length, encoded);
+            if (!merge_encoded(&pending, encoded, size, STDOUT_FILENO)) {
+                (void)close(fd);
+                fatal_error("pzip", ERROR_WRITE, NULL);
+            }
         }
-        if (length == 0) {
-            break;
-        }
-        size_t size = rle_encode(input, (size_t)length, encoded);
-        if (!merge_encoded(&pending, encoded, size, STDOUT_FILENO)) {
-            (void)close(fd);
-            fatal_error("pzip", ERROR_WRITE, NULL);
-        }
+        (void)close(fd);
     }
     if (!write_pending(&pending, STDOUT_FILENO)) {
-        (void)close(fd);
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
-    (void)close(fd);
     return SUCCESS;
 }
