@@ -28,6 +28,8 @@ typedef struct RleWriter {
 } RleWriter;
 
 void rle_writer_init(RleWriter *writer, int fd);
+/* Feed encoded runs in stream order; false on bad size or write error. */
+bool rle_writer_push(RleWriter *writer, const unsigned char *runs, size_t length);
 /* Flush the last run plus buffered records. */
 bool rle_writer_finish(RleWriter *writer);
 

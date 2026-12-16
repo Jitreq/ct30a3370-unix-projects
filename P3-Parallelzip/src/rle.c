@@ -78,6 +78,34 @@ static bool put_pending(RleWriter *writer) {
     return true;
 }
 
+bool rle_writer_push(RleWriter *writer, const unsigned char *runs, size_t length) {
+    assert(writer != NULL);
+    assert(runs != NULL || length == 0);
+    if (writer->failed || length % RLE_RUN_SIZE != 0) {
+        writer->failed = true;
+        return false;
+    }
+    for (size_t offset = 0; offset < length; offset += RLE_RUN_SIZE) {
+        uint32_t count;
+        unsigned char byte;
+
+        (void)memcpy(&count, runs + offset, sizeof count);
+        byte = runs[offset + sizeof count];
+        if (writer->pending && writer->byte == byte) {
+            writer->count += count;
+            continue;
+        }
+        if (writer->pending && !put_pending(writer)) {
+            writer->failed = true;
+            return false;
+        }
+        writer->byte = byte;
+        writer->count = count;
+        writer->pending = true;
+    }
+    return true;
+}
+
 bool rle_writer_finish(RleWriter *writer) {
     assert(writer != NULL);
     if (writer->failed) {
