@@ -5,6 +5,9 @@
 #include <stddef.h>
 #include <sys/types.h>
 
+/* True when both paths resolve to the same device and inode. */
+bool same_file_path(const char *first, const char *second);
+
 /* Fill buffer up to capacity, retrying EINTR and short reads.
    Returns the number of bytes read, or -1 on error. */
 ssize_t read_chunk(int fd, void *buffer, size_t capacity);

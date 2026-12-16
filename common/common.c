@@ -3,8 +3,21 @@
 #include <assert.h>
 #include <errno.h>
 #include <stddef.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+
+bool same_file_path(const char *first, const char *second) {
+    struct stat first_info;
+    struct stat second_info;
+
+    assert(first != NULL);
+    assert(second != NULL);
+    if (stat(first, &first_info) != 0 || stat(second, &second_info) != 0) {
+        return false;
+    }
+    return first_info.st_dev == second_info.st_dev && first_info.st_ino == second_info.st_ino;
+}
 
 /* Fill buffer until capacity or EOF; -1 on any read error. */
 ssize_t read_chunk(int fd, void *buffer, size_t capacity) {
