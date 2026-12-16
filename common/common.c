@@ -1,0 +1,52 @@
+#include "common.h"
+
+#include <assert.h>
+#include <errno.h>
+#include <stddef.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+/* Fill buffer until capacity or EOF; -1 on any read error. */
+ssize_t read_chunk(int fd, void *buffer, size_t capacity) {
+    unsigned char *cursor = buffer;
+    size_t used = 0;
+
+    assert(fd >= 0);
+    assert(buffer != NULL);
+    /* Short reads are normal; keep going until full or EOF. */
+    while (used < capacity) {
+        ssize_t count = read(fd, cursor + used, capacity - used);
+
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count < 0) {
+            return -1;
+        }
+        if (count == 0) {
+            break;
+        }
+        used += (size_t)count;
+    }
+    return (ssize_t)used;
+}
+
+bool write_all(int fd, const void *buffer, size_t size) {
+    const unsigned char *cursor = buffer;
+
+    assert(fd >= 0);
+    assert(buffer != NULL || size == 0);
+    while (size > 0) {
+        ssize_t written = write(fd, cursor, size);
+
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+        if (written <= 0) {
+            return false;
+        }
+        cursor += (size_t)written;
+        size -= (size_t)written;
+    }
+    return true;
+}

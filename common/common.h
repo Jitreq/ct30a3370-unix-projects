@@ -1,0 +1,15 @@
+#ifndef COMMON_H
+#define COMMON_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <sys/types.h>
+
+/* Fill buffer up to capacity, retrying EINTR and short reads.
+   Returns the number of bytes read, or -1 on error. */
+ssize_t read_chunk(int fd, void *buffer, size_t capacity);
+
+/* Write all size bytes, retrying EINTR and short writes; false on error. */
+bool write_all(int fd, const void *buffer, size_t size);
+
+#endif // COMMON_H

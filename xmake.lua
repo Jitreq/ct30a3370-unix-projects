@@ -53,6 +53,13 @@ exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-fo
     end)
 end
 
+target("common")
+    set_kind("static")
+    add_rules("project.c")
+    add_files("common/*.c")
+    add_includedirs("common", {public = true})
+    set_targetdir("build")
+
 target("reverse")
     set_kind("binary")
     add_rules("project.c")
