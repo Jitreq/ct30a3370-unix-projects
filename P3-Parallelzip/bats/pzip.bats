@@ -200,3 +200,15 @@ load test_helper
     [ "$status" -eq 0 ]
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
+
+@test "skips hidden directory entries" {
+    mkdir -p "$TMP/tree/.git"
+    printf 'aa' > "$TMP/tree/a.txt"
+    printf 'cc' > "$TMP/tree/.git/c.txt"
+    write_run 2 97 > "$TMP/expected.z"
+
+    pzip_to_file "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}
