@@ -279,3 +279,48 @@ load test_helper
     [ "$output" = "pzip: input and output must differ" ]
     [ "$(cat "$TMP/tree/a.txt")" = "keep me" ]
 }
+
+@test "rejects an unreadable root directory input" {
+    if [ "$(id -u)" -eq 0 ]; then
+        skip "root can read mode 000 directories"
+    fi
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+    chmod 000 "$TMP/tree"
+    run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
+    local rc="$status"
+    chmod 755 "$TMP/tree"
+    [ "$rc" -eq 5 ]
+    [ "$output" = "pzip: read failed" ]
+    [ ! -e "$TMP/out.z" ]
+}
+
+@test "rejects an unreadable subdirectory input" {
+    if [ "$(id -u)" -eq 0 ]; then
+        skip "root can read mode 000 directories"
+    fi
+    mkdir -p "$TMP/tree/sub"
+    printf 'aa' > "$TMP/tree/a.txt"
+    chmod 000 "$TMP/tree/sub"
+    run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
+    local rc="$status"
+    chmod 755 "$TMP/tree/sub"
+    [ "$rc" -eq 5 ]
+    [ "$output" = "pzip: read failed" ]
+    [ ! -e "$TMP/out.z" ]
+}
+
+@test "reports an unreadable file inside a directory" {
+    if [ "$(id -u)" -eq 0 ]; then
+        skip "root can read mode 000 files"
+    fi
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+    chmod 000 "$TMP/tree/a.txt"
+    run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
+    local rc="$status"
+    chmod 644 "$TMP/tree/a.txt"
+    [ "$rc" -eq 2 ]
+    [ "$output" = "pzip: cannot open file '$TMP/tree/a.txt'" ]
+    [ ! -e "$TMP/out.z" ]
+}
