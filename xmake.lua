@@ -43,6 +43,7 @@ exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-fo
         end
         local envs = {
             BINARY_PATH = binary,
+            PUNZIP_PATH = path.join(root, "build", "punzip"),
         }
         local ok = os.execv("bats", {path.join(module, "bats")}, {
             try = true,
@@ -87,9 +88,18 @@ target("pzip")
     add_defines("_DEFAULT_SOURCE")
     add_cflags("-pthread")
     add_ldflags("-pthread")
-    add_deps("common")
+    add_deps("common", "punzip")
     set_targetdir("build")
     add_test_suite("P3-Parallelzip")
+
+target("punzip")
+    set_kind("binary")
+    add_rules("project.c")
+    add_files("P3-Parallelzip/src/*.c", "P3-Parallelzip/src/bin/punzip/*.c")
+    add_includedirs("P3-Parallelzip/src")
+    add_defines("_DEFAULT_SOURCE")
+    add_deps("common")
+    set_targetdir("build")
 
 task("test-valgrind")
     set_menu {
