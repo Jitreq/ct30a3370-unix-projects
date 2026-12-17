@@ -7,8 +7,22 @@
 #include <common.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/types.h>
 
 _Static_assert(sizeof(uint32_t) == 4, "RLE counts must be 32 bits");
+
+/* Sequential writes skip the relative offset. */
+static bool write_at(const unsigned char *data, size_t size, RleTarget target, off_t relative) {
+    assert(data != NULL);
+    assert(size > 0);
+    assert(target.fd >= 0);
+    assert(target.offset == (off_t)RLE_SEQUENTIAL_OFFSET || target.offset >= 0);
+    assert(relative >= 0);
+    if (target.offset == (off_t)RLE_SEQUENTIAL_OFFSET) {
+        return write_all(target.fd, data, size);
+    }
+    return pwrite_all(target.fd, data, size, target.offset + relative);
+}
 
 size_t rle_encode(const unsigned char *input, size_t length, unsigned char *output) {
     size_t used = 0;
@@ -34,14 +48,27 @@ size_t rle_encode(const unsigned char *input, size_t length, unsigned char *outp
     return used;
 }
 
-/* Sequential writes skip the relative offset. */
-static bool write_at(const unsigned char *data, size_t size, RleTarget target, off_t relative) {
-    assert(data != NULL);
-    assert(size > 0);
-    assert(target.fd >= 0);
-    assert(target.offset == (off_t)RLE_SEQUENTIAL_OFFSET);
-    (void)relative;
-    return write_all(target.fd, data, size);
+bool rle_count(const unsigned char *data, size_t length, uint64_t *total) {
+    uint64_t sum = 0;
+
+    assert(data != NULL || length == 0);
+    assert(total != NULL);
+    /* Records are fixed size; a remainder means corrupt input. */
+    if (length % RLE_RUN_SIZE != 0) {
+        return false;
+    }
+    for (size_t offset = 0; offset < length; offset += RLE_RUN_SIZE) {
+        uint32_t count;
+
+        (void)memcpy(&count, data + offset, sizeof count);
+        /* Stop if adding this run would wrap uint64_t. */
+        if (sum > UINT64_MAX - count) {
+            return false;
+        }
+        sum += count;
+    }
+    *total = sum;
+    return true;
 }
 
 bool rle_decode(const unsigned char *data, size_t length, RleTarget target) {
@@ -51,7 +78,7 @@ bool rle_decode(const unsigned char *data, size_t length, RleTarget target) {
 
     assert(data != NULL || length == 0);
     assert(target.fd >= 0);
-    assert(target.offset == (off_t)RLE_SEQUENTIAL_OFFSET);
+    assert(target.offset == (off_t)RLE_SEQUENTIAL_OFFSET || target.offset >= 0);
     if (length % RLE_RUN_SIZE != 0) {
         return false;
     }
@@ -61,6 +88,7 @@ bool rle_decode(const unsigned char *data, size_t length, RleTarget target) {
 
         (void)memcpy(&count, data + pos, sizeof count);
         byte = data[pos + sizeof count];
+        /* Expand long runs through the fixed buffer. */
         while (count > 0) {
             size_t space = sizeof buffer - used;
             size_t piece = count < space ? (size_t)count : space;
@@ -80,27 +108,6 @@ bool rle_decode(const unsigned char *data, size_t length, RleTarget target) {
     if (used > 0 && !write_at(buffer, used, target, written)) {
         return false;
     }
-    return true;
-}
-
-bool rle_count(const unsigned char *data, size_t length, uint64_t *total) {
-    uint64_t sum = 0;
-
-    assert(data != NULL || length == 0);
-    assert(total != NULL);
-    if (length % RLE_RUN_SIZE != 0) {
-        return false;
-    }
-    for (size_t offset = 0; offset < length; offset += RLE_RUN_SIZE) {
-        uint32_t count;
-
-        (void)memcpy(&count, data + offset, sizeof count);
-        if (sum > UINT64_MAX - count) {
-            return false;
-        }
-        sum += count;
-    }
-    *total = sum;
     return true;
 }
 
@@ -129,6 +136,7 @@ static bool flush_buffer(RleWriter *writer) {
     return true;
 }
 
+/* Emit the pending run, splitting counts longer than uint32_t. */
 static bool put_pending(RleWriter *writer) {
     uint64_t count = writer->count;
     unsigned char byte = (unsigned char)writer->byte;
@@ -142,9 +150,11 @@ static bool put_pending(RleWriter *writer) {
         if (writer->failed) {
             return false;
         }
+        /* Flush before a record would not fit in the output buffer. */
         if (writer->used + RLE_RUN_SIZE > sizeof writer->buffer && !flush_buffer(writer)) {
             return false;
         }
+        assert(writer->used + RLE_RUN_SIZE <= sizeof writer->buffer);
         (void)memcpy(writer->buffer + writer->used, &part, sizeof part);
         writer->buffer[writer->used + sizeof part] = byte;
         writer->used += RLE_RUN_SIZE;
@@ -153,6 +163,7 @@ static bool put_pending(RleWriter *writer) {
     return true;
 }
 
+/* Merge runs on chunk boundaries; emit on byte change or bad input. */
 bool rle_writer_push(RleWriter *writer, const unsigned char *runs, size_t length) {
     assert(writer != NULL);
     assert(runs != NULL || length == 0);
@@ -169,10 +180,12 @@ bool rle_writer_push(RleWriter *writer, const unsigned char *runs, size_t length
         if (count == 0) {
             continue;
         }
+        /* Same byte continues the pending run across a chunk edge. */
         if (writer->pending && writer->byte == byte) {
             writer->count += count;
             continue;
         }
+        /* Byte changed: emit the old run before starting a new one. */
         if (writer->pending && !put_pending(writer)) {
             writer->failed = true;
             return false;
