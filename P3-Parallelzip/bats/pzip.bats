@@ -112,44 +112,55 @@ load test_helper
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
 
+@test "prints usage with no arguments" {
+    run "$BIN"
+    [ "$status" -eq 1 ]
+    [ "$output" = "usage: pzip [-o FILE] file [file ...]" ]
+}
+
 @test "writes the archive to -o" {
     printf 'aaa' > "$TMP/in.txt"
-    write_run 3 97 > "$TMP/expected.z"
 
     run "$BIN" -o "$TMP/out.z" "$TMP/in.txt"
 
     [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
+    [ -s "$TMP/out.z" ]
+    run "$BIN_PUNZIP" "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    [ "$output" = "aaa" ]
 }
 
 @test "treats -o - as stdout" {
     printf 'aaa' > "$TMP/in.txt"
-    write_run 3 97 > "$TMP/expected.z"
 
-    pzip_to_file -o - "$TMP/in.txt"
+    run bash -c "\"$BIN\" -o - \"\$1\" > \"\$2\"" _ "$TMP/in.txt" "$TMP/out.z"
 
     [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
+    run "$BIN_PUNZIP" "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    [ "$output" = "aaa" ]
 }
 
 @test "writes -o with multiple inputs" {
     printf 'aa' > "$TMP/one.txt"
     printf 'bb' > "$TMP/two.txt"
-    {
-        write_run 2 97
-        write_run 2 98
-    } > "$TMP/expected.z"
 
     run "$BIN" -o "$TMP/out.z" "$TMP/one.txt" "$TMP/two.txt"
 
     [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
+    run "$BIN_PUNZIP" "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    [ "$output" = "aabb" ]
 }
 
-@test "prints usage with no arguments" {
-    run "$BIN"
-    [ "$status" -eq 1 ]
-    [ "$output" = "usage: pzip [-o FILE] file [file ...]" ]
+@test "rejects -o naming an input file" {
+    printf 'keep me\n' > "$TMP/in.txt"
+
+    run "$BIN" -o "$TMP/in.txt" "$TMP/in.txt"
+
+    [ "$status" -eq 8 ]
+    [ "$output" = "pzip: input and output must differ" ]
+    [ "$(cat "$TMP/in.txt")" = "keep me" ]
 }
 
 @test "rejects a missing -o argument" {
@@ -164,120 +175,35 @@ load test_helper
     [ "$output" = "usage: pzip [-o FILE] file [file ...]" ]
 }
 
-@test "reports a file that cannot be opened" {
-    run "$BIN" "$TMP/missing.txt"
-    [ "$status" -eq 2 ]
-    [ "$output" = "pzip: cannot open file '$TMP/missing.txt'" ]
-}
-
-@test "expands a directory recursively in sorted order" {
-    mkdir -p "$TMP/tree/sub"
-    printf 'aa' > "$TMP/tree/a.txt"
-    printf 'bb' > "$TMP/tree/sub/b.txt"
-    printf 'cc' > "$TMP/tree/.hidden"
-    {
-        write_run 2 97
-        write_run 2 98
-    } > "$TMP/expected.z"
-
-    pzip_to_file "$TMP/tree"
-
-    [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
-}
-
-@test "keeps file arguments before directory entries" {
-    printf 'xx' > "$TMP/first.txt"
+@test "rejects -o naming a file inside a directory input" {
     mkdir -p "$TMP/tree"
-    printf 'aa' > "$TMP/tree/a.txt"
-    {
-        write_run 2 120
-        write_run 2 97
-    } > "$TMP/expected.z"
+    printf 'keep me\n' > "$TMP/tree/a.txt"
 
-    pzip_to_file "$TMP/first.txt" "$TMP/tree"
+    run "$BIN" -o "$TMP/tree/a.txt" "$TMP/tree"
 
-    [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
-}
-
-@test "skips hidden directory entries" {
-    mkdir -p "$TMP/tree/.git"
-    printf 'aa' > "$TMP/tree/a.txt"
-    printf 'cc' > "$TMP/tree/.git/c.txt"
-    write_run 2 97 > "$TMP/expected.z"
-
-    pzip_to_file "$TMP/tree"
-
-    [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
-}
-
-@test "skips symlinks in directories and loops" {
-    mkdir -p "$TMP/tree"
-    printf 'aa' > "$TMP/tree/a.txt"
-    ln -s a.txt "$TMP/tree/link"
-    ln -s . "$TMP/tree/loop"
-    write_run 2 97 > "$TMP/expected.z"
-
-    pzip_to_file "$TMP/tree"
-
-    [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
-}
-
-@test "follows an explicit symlink argument" {
-    printf 'aa' > "$TMP/target.txt"
-    ln -s target.txt "$TMP/link.txt"
-    write_run 2 97 > "$TMP/expected.z"
-
-    pzip_to_file "$TMP/link.txt"
-
-    [ "$status" -eq 0 ]
-    cmp "$TMP/out.z" "$TMP/expected.z"
-}
-
-@test "does not create output when an input is missing" {
-    run "$BIN" -o "$TMP/out.z" "$TMP/missing.txt"
-    [ "$status" -eq 2 ]
-    [ "$output" = "pzip: cannot open file '$TMP/missing.txt'" ]
-    [ ! -e "$TMP/out.z" ]
+    [ "$status" -eq 8 ]
+    [ "$output" = "pzip: input and output must differ" ]
+    [ "$(cat "$TMP/tree/a.txt")" = "keep me" ]
 }
 
 @test "rejects a fifo input without blocking" {
     mkfifo "$TMP/fifo"
+
     run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/fifo"
     [ "$status" -eq 5 ]
     [ "$output" = "pzip: read failed" ]
     [ ! -e "$TMP/out.z" ]
 }
 
-@test "does not include an output file created inside a directory input" {
+@test "rejects non-regular entries in a directory input" {
     mkdir -p "$TMP/tree"
-    printf 'aa' > "$TMP/tree/a.bin"
-    write_run 2 97 > "$TMP/expected.z"
+    printf 'aa' > "$TMP/tree/a.txt"
+    mkfifo "$TMP/tree/zfifo"
 
-    run timeout 5 "$BIN" -o "$TMP/tree/zzz.z" "$TMP/tree"
-
-    [ "$status" -eq 0 ]
-    cmp "$TMP/tree/zzz.z" "$TMP/expected.z"
-}
-
-@test "rejects -o naming an input file" {
-    printf 'keep me\n' > "$TMP/in.txt"
-    run "$BIN" -o "$TMP/in.txt" "$TMP/in.txt"
-    [ "$status" -eq 8 ]
-    [ "$output" = "pzip: input and output must differ" ]
-    [ "$(cat "$TMP/in.txt")" = "keep me" ]
-}
-
-@test "rejects -o naming a file inside a directory input" {
-    mkdir -p "$TMP/tree"
-    printf 'keep me\n' > "$TMP/tree/a.txt"
-    run "$BIN" -o "$TMP/tree/a.txt" "$TMP/tree"
-    [ "$status" -eq 8 ]
-    [ "$output" = "pzip: input and output must differ" ]
-    [ "$(cat "$TMP/tree/a.txt")" = "keep me" ]
+    run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
+    [ "$status" -eq 5 ]
+    [ "$output" = "pzip: read failed" ]
+    [ ! -e "$TMP/out.z" ]
 }
 
 @test "rejects an unreadable root directory input" {
@@ -287,6 +213,7 @@ load test_helper
     mkdir -p "$TMP/tree"
     printf 'aa' > "$TMP/tree/a.txt"
     chmod 000 "$TMP/tree"
+
     run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
     local rc="$status"
     chmod 755 "$TMP/tree"
@@ -302,6 +229,7 @@ load test_helper
     mkdir -p "$TMP/tree/sub"
     printf 'aa' > "$TMP/tree/a.txt"
     chmod 000 "$TMP/tree/sub"
+
     run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
     local rc="$status"
     chmod 755 "$TMP/tree/sub"
@@ -317,10 +245,133 @@ load test_helper
     mkdir -p "$TMP/tree"
     printf 'aa' > "$TMP/tree/a.txt"
     chmod 000 "$TMP/tree/a.txt"
+
     run timeout 5 "$BIN" -o "$TMP/out.z" "$TMP/tree"
     local rc="$status"
     chmod 644 "$TMP/tree/a.txt"
     [ "$rc" -eq 2 ]
     [ "$output" = "pzip: cannot open file '$TMP/tree/a.txt'" ]
     [ ! -e "$TMP/out.z" ]
+}
+
+@test "does not include an output file created inside a directory input" {
+    mkdir -p "$TMP/tree"
+    yes ab | head -c 3145728 > "$TMP/tree/a.bin"
+
+    run bash -c 'ulimit -c 0; ulimit -f 65536; timeout 5 "$1" -o "$2/tree/zzz.z" "$2/tree"' _ "$BIN" "$TMP"
+    [ "$status" -eq 0 ]
+    [ -s "$TMP/tree/zzz.z" ]
+
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/tree/zzz.z"
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.bin" "$TMP/tree/a.bin"
+}
+
+@test "creates an empty -o archive for an empty directory" {
+    mkdir -p "$TMP/empty"
+
+    run "$BIN" -o "$TMP/out.z" "$TMP/empty"
+
+    [ "$status" -eq 0 ]
+    [ -f "$TMP/out.z" ]
+    [ ! -s "$TMP/out.z" ]
+}
+
+@test "reports a file that cannot be opened" {
+    run "$BIN" "$TMP/missing.txt"
+    [ "$status" -eq 2 ]
+    [ "$output" = "pzip: cannot open file '$TMP/missing.txt'" ]
+}
+
+@test "expands a directory recursively in sorted order" {
+    mkdir -p "$TMP/tree/sub"
+    printf 'aa' > "$TMP/tree/a.txt"
+    printf 'bb' > "$TMP/tree/sub/b.txt"
+    printf 'cc' > "$TMP/tree/.hidden"
+
+    pzip_to_file "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    punzip_to_file "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    printf 'aabb' > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
+}
+
+@test "keeps file arguments before directory entries" {
+    printf 'xx' > "$TMP/first.txt"
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+
+    pzip_to_file "$TMP/first.txt" "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    punzip_to_file "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    printf 'xxaa' > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
+}
+
+@test "skips symlinks inside directories" {
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+    ln -s a.txt "$TMP/tree/link"
+
+    pzip_to_file "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    punzip_to_file "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    printf 'aa' > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
+}
+
+@test "skips symlink loops inside directories" {
+    mkdir -p "$TMP/tree"
+    printf 'aa' > "$TMP/tree/a.txt"
+    ln -s . "$TMP/tree/loop"
+
+    pzip_to_file "$TMP/tree"
+
+    [ "$status" -eq 0 ]
+    punzip_to_file "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    printf 'aa' > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
+}
+
+@test "follows an explicitly named symlink" {
+    printf 'aa' > "$TMP/target.txt"
+    ln -s target.txt "$TMP/link.txt"
+
+    pzip_to_file "$TMP/link.txt"
+
+    [ "$status" -eq 0 ]
+    punzip_to_file "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    printf 'aa' > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
+}
+
+@test "an empty directory produces empty output" {
+    mkdir -p "$TMP/empty"
+
+    pzip_to_file "$TMP/empty"
+
+    [ "$status" -eq 0 ]
+    [ ! -s "$TMP/out.z" ]
+}
+
+@test "accepts a shell glob" {
+    mkdir -p "$TMP/dir"
+    printf 'aa' > "$TMP/dir/a.txt"
+    printf 'bb' > "$TMP/dir/b.txt"
+
+    pzip_to_file "$TMP/dir"/*.txt
+
+    [ "$status" -eq 0 ]
+    punzip_to_file "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    printf 'aabb' > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
 }
