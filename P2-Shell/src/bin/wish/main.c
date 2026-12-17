@@ -36,6 +36,7 @@ int main(int argc, char *argv[]) {
         if (getline(&line, &capacity, input) == -1) {
             if (ferror(input)) {
                 error_report(ERR_READ, NULL);
+                free(line);
                 if (input != stdin) {
                     (void)fclose(input);
                 }
