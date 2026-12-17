@@ -1,48 +1,183 @@
+/* punzip: decode run-length compressed archives, in parallel when possible. */
 #include "cli.h"
 #include "codes.h"
 #include "error.h"
 #include "rle.h"
+#include "workers.h"
 
+#include <assert.h>
 #include <common.h>
 #include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 enum { RLE_READ_CHUNK = RLE_CHUNK_SIZE / RLE_RUN_SIZE * RLE_RUN_SIZE };
 _Static_assert(RLE_READ_CHUNK % RLE_RUN_SIZE == 0, "read chunks must align to records");
 
-static void decode_file(const char *path, int output) {
+/* Compressed chunk plus where its decoded bytes belong. */
+typedef struct PunzipJob {
+    unsigned char in[RLE_READ_CHUNK];
+    size_t length;
+    off_t offset;
+    int fd;
+    bool ok;
+} PunzipJob;
+
+/* pwrite needs a non-append regular file; everything else streams in order. */
+static bool output_seekable(int fd) {
+    struct stat info;
+    int flags;
+
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+        return false;
+    }
+    flags = fcntl(fd, F_GETFL);
+    return flags >= 0 && ((unsigned)flags & (unsigned)O_APPEND) == 0;
+}
+
+/* Pipe/append path: decode chunks in order with write(). */
+static void decode_sequential(const Options *opts, int output) {
     unsigned char buffer[RLE_READ_CHUNK];
+
+    for (size_t i = 0; i < opts->count; i++) {
+        int fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
+
+        if (fd < 0) {
+            fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts->paths[i]);
+        }
+        for (;;) {
+            ssize_t got = read_chunk(fd, buffer, sizeof buffer);
+
+            if (got < 0) {
+                (void)close(fd);
+                fatal_error("punzip", ERROR_READ, NULL);
+            }
+            if (got == 0) {
+                break;
+            }
+            /* Chunks must end on record boundaries to decode independently. */
+            if ((size_t)got % RLE_RUN_SIZE != 0) {
+                (void)close(fd);
+                fatal_error("punzip", ERROR_FORMAT, NULL);
+            }
+            if (!rle_decode(buffer, (size_t)got, (RleTarget){output, RLE_SEQUENTIAL_OFFSET})) {
+                (void)close(fd);
+                fatal_error("punzip", ERROR_WRITE, NULL);
+            }
+        }
+        (void)close(fd);
+    }
+}
+
+static void decode_job(void *argument) {
+    PunzipJob *job = argument;
+
+    assert(job != NULL);
+    assert(job->length > 0 && job->length <= sizeof job->in);
+    assert(job->length % RLE_RUN_SIZE == 0);
+    assert(job->offset >= 0);
+    assert(job->fd >= 0);
+    job->ok = rle_decode(job->in, job->length, (RleTarget){job->fd, job->offset});
+}
+
+/* Wait for one chunk and check the worker write result. */
+static void drain_one(WorkerPool *pool, size_t index) {
+    PunzipJob *job = pool_job(pool, index);
+
+    pool_wait(pool, index);
+    if (!job->ok) {
+        fatal_error("punzip", ERROR_WRITE, NULL);
+    }
+}
+
+/* Regular-file path: running counts give each chunk its pwrite offset. */
+static void decode_parallel(const Options *opts, int output) {
+    WorkerPool pool;
+    size_t slots = worker_count(SIZE_MAX);
+    PunzipJob *jobs = malloc(slots * sizeof(PunzipJob));
+    size_t next_fill = 0;
+    size_t next_drain = 0;
+    uint64_t total = 0;
+
+    if (jobs == NULL) {
+        fatal_error("punzip", ERROR_MEMORY_ALLOCATION, NULL);
+    }
+    if (!pool_init(&pool, slots, jobs, sizeof(PunzipJob), decode_job)) {
+        fatal_error("punzip", ERROR_THREAD, NULL);
+    }
+    for (size_t i = 0; i < opts->count; i++) {
+        int fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
+
+        if (fd < 0) {
+            fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts->paths[i]);
+        }
+        for (;;) {
+            PunzipJob *job;
+            ssize_t got;
+            uint64_t added;
+
+            assert(next_fill - next_drain <= slots);
+            /* Ring full: wait for the oldest chunk before reusing its slot. */
+            if (next_fill - next_drain == slots) {
+                drain_one(&pool, next_drain);
+                next_drain++;
+            }
+            job = pool_job(&pool, next_fill);
+            got = read_chunk(fd, job->in, sizeof job->in);
+            if (got < 0) {
+                (void)close(fd);
+                fatal_error("punzip", ERROR_READ, NULL);
+            }
+            if (got == 0) {
+                break;
+            }
+            /* Need aligned records and a running offset that still fits off_t. */
+            if ((size_t)got % RLE_RUN_SIZE != 0 || !rle_count(job->in, (size_t)got, &added) ||
+                added > (uint64_t)INT64_MAX - total) {
+                (void)close(fd);
+                fatal_error("punzip", ERROR_FORMAT, NULL);
+            }
+            job->length = (size_t)got;
+            job->offset = (off_t)total;
+            job->fd = output;
+            total += added;
+            pool_submit(&pool, next_fill);
+            next_fill++;
+        }
+        (void)close(fd);
+    }
+    /* Drain the tail before stopping workers. */
+    while (next_drain < next_fill) {
+        drain_one(&pool, next_drain);
+        next_drain++;
+    }
+    pool_stop(&pool);
+    /* Out-of-order pwrite can extend the file; clip it to the exact length. */
+    if (ftruncate(output, (off_t)total) != 0) {
+        fatal_error("punzip", ERROR_WRITE, NULL);
+    }
+    free(jobs);
+}
+
+/* Check regular file and record alignment before opening the output. */
+static void validate_input(const char *path) {
     struct stat info;
     int fd = open(path, O_RDONLY | O_NONBLOCK);
-
     if (fd < 0) {
         fatal_error("punzip", ERROR_FILE_NOT_FOUND, path);
     }
-    if (fstat(fd, &info) != 0 || info.st_size % RLE_RUN_SIZE != 0) {
+    /* Archives must be regular files made of whole records. */
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
+        (void)close(fd);
+        fatal_error("punzip", ERROR_READ, NULL);
+    }
+    if (info.st_size % RLE_RUN_SIZE != 0) {
         (void)close(fd);
         fatal_error("punzip", ERROR_FORMAT, NULL);
-    }
-    for (;;) {
-        ssize_t got = read_chunk(fd, buffer, sizeof buffer);
-
-        if (got < 0) {
-            (void)close(fd);
-            fatal_error("punzip", ERROR_READ, NULL);
-        }
-        if (got == 0) {
-            break;
-        }
-        if ((size_t)got % RLE_RUN_SIZE != 0) {
-            (void)close(fd);
-            fatal_error("punzip", ERROR_FORMAT, NULL);
-        }
-        if (!rle_decode(buffer, (size_t)got, (RleTarget){output, RLE_SEQUENTIAL_OFFSET})) {
-            (void)close(fd);
-            fatal_error("punzip", ERROR_WRITE, NULL);
-        }
     }
     (void)close(fd);
 }
@@ -51,19 +186,33 @@ int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "punzip");
     int output = STDOUT_FILENO;
     bool close_output = false;
+    bool stdout_output = output_is_stdout(opts.output);
 
-    if (!output_is_stdout(opts.output)) {
-        if (same_file_path(opts.output, opts.paths[0])) {
-            fatal_error("punzip", ERROR_SAME_FILE, NULL);
+    /* Refuse -o equal to an input before truncating anything. */
+    if (!stdout_output) {
+        for (size_t i = 0; i < opts.count; i++) {
+            if (same_file_path(opts.output, opts.paths[i])) {
+                fatal_error("punzip", ERROR_SAME_FILE, NULL);
+            }
         }
+    }
+    /* Validate every archive before creating/truncating the output. */
+    for (size_t i = 0; i < opts.count; i++) {
+        validate_input(opts.paths[i]);
+    }
+    if (!stdout_output) {
         output = open(opts.output, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
         if (output < 0) {
             fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts.output);
         }
         close_output = true;
     }
-    for (size_t i = 0; i < opts.count; i++) {
-        decode_file(opts.paths[i], output);
+
+    /* Parallel pwrite only works for seekable regular files. */
+    if (output_seekable(output)) {
+        decode_parallel(&opts, output);
+    } else {
+        decode_sequential(&opts, output);
     }
     if (close_output && close(output) != 0) {
         fatal_error("punzip", ERROR_WRITE, NULL);

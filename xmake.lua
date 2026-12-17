@@ -98,6 +98,8 @@ target("punzip")
     add_files("P3-Parallelzip/src/*.c", "P3-Parallelzip/src/bin/punzip/*.c")
     add_includedirs("P3-Parallelzip/src")
     add_defines("_DEFAULT_SOURCE")
+    add_cflags("-pthread")
+    add_ldflags("-pthread")
     add_deps("common")
     set_targetdir("build")
 
