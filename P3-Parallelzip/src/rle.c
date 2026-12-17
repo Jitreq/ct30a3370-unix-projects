@@ -34,6 +34,55 @@ size_t rle_encode(const unsigned char *input, size_t length, unsigned char *outp
     return used;
 }
 
+/* Sequential writes skip the relative offset. */
+static bool write_at(const unsigned char *data, size_t size, RleTarget target, off_t relative) {
+    assert(data != NULL);
+    assert(size > 0);
+    assert(target.fd >= 0);
+    assert(target.offset == (off_t)RLE_SEQUENTIAL_OFFSET);
+    (void)relative;
+    return write_all(target.fd, data, size);
+}
+
+bool rle_decode(const unsigned char *data, size_t length, RleTarget target) {
+    unsigned char buffer[RLE_BUFFER_SIZE];
+    size_t used = 0;
+    off_t written = 0;
+
+    assert(data != NULL || length == 0);
+    assert(target.fd >= 0);
+    assert(target.offset == (off_t)RLE_SEQUENTIAL_OFFSET);
+    if (length % RLE_RUN_SIZE != 0) {
+        return false;
+    }
+    for (size_t pos = 0; pos < length; pos += RLE_RUN_SIZE) {
+        uint32_t count;
+        unsigned char byte;
+
+        (void)memcpy(&count, data + pos, sizeof count);
+        byte = data[pos + sizeof count];
+        while (count > 0) {
+            size_t space = sizeof buffer - used;
+            size_t piece = count < space ? (size_t)count : space;
+
+            (void)memset(buffer + used, byte, piece);
+            used += piece;
+            count -= (uint32_t)piece;
+            if (used == sizeof buffer) {
+                if (!write_at(buffer, used, target, written)) {
+                    return false;
+                }
+                written += (off_t)used;
+                used = 0;
+            }
+        }
+    }
+    if (used > 0 && !write_at(buffer, used, target, written)) {
+        return false;
+    }
+    return true;
+}
+
 bool rle_count(const unsigned char *data, size_t length, uint64_t *total) {
     uint64_t sum = 0;
 

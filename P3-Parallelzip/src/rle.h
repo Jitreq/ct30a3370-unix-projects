@@ -20,6 +20,14 @@ size_t rle_encode(const unsigned char *input, size_t length, unsigned char *outp
 /* Sum the decoded byte count of an aligned chunk; false if malformed. */
 bool rle_count(const unsigned char *data, size_t length, uint64_t *total);
 
+typedef struct RleTarget {
+    int fd;
+    off_t offset; /* RLE_SEQUENTIAL_OFFSET writes sequentially. */
+} RleTarget;
+
+/* Expand records to target.fd; a real offset uses pwrite, sentinel uses write. */
+bool rle_decode(const unsigned char *data, size_t length, RleTarget target);
+
 /* Keeps the pending run so matching bytes across chunks and files merge. */
 typedef struct RleWriter {
     int fd;
