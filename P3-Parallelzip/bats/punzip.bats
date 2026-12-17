@@ -57,3 +57,26 @@ load test_helper
     [ "$status" -eq 0 ]
     [ "$(cat "$TMP/out.bin")" = "aaaa" ]
 }
+
+@test "writes output to -o" {
+    write_run 3 97 > "$TMP/in.z"
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/in.z"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.bin")" = "aaa" ]
+}
+
+@test "writes several archives to one -o output" {
+    write_run 2 97 > "$TMP/a.z"
+    write_run 1 98 > "$TMP/b.z"
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/a.z" "$TMP/b.z"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.bin")" = "aab" ]
+}
+
+@test "creates an empty -o output for an empty archive" {
+    : > "$TMP/empty.z"
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/empty.z"
+    [ "$status" -eq 0 ]
+    [ -f "$TMP/out.bin" ]
+    [ ! -s "$TMP/out.bin" ]
+}

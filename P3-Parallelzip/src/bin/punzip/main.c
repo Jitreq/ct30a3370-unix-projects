@@ -5,6 +5,7 @@
 
 #include <common.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -48,9 +49,21 @@ static void decode_file(const char *path, int output) {
 
 int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "punzip");
+    int output = STDOUT_FILENO;
+    bool close_output = false;
 
+    if (!output_is_stdout(opts.output)) {
+        output = open(opts.output, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
+        if (output < 0) {
+            fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts.output);
+        }
+        close_output = true;
+    }
     for (size_t i = 0; i < opts.count; i++) {
-        decode_file(opts.paths[i], STDOUT_FILENO);
+        decode_file(opts.paths[i], output);
+    }
+    if (close_output && close(output) != 0) {
+        fatal_error("punzip", ERROR_WRITE, NULL);
     }
     return SUCCESS;
 }
