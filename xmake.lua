@@ -45,6 +45,15 @@ exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-fo
             BINARY_PATH = binary,
             PUNZIP_PATH = path.join(root, "build", "punzip"),
         }
+        if os.getenv("XMAKE_TEST_VALGRIND") and target:name() == "pzip" then
+            local punzip_wrapper = path.join(root, "build", "valgrind", "punzip")
+            io.writefile(punzip_wrapper, string.format([[
+#!/bin/sh
+exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
+]], path.join(root, "build", "punzip")))
+            os.execv("chmod", {"+x", punzip_wrapper})
+            envs.PUNZIP_PATH = punzip_wrapper
+        end
         local ok = os.execv("bats", {path.join(module, "bats")}, {
             try = true,
             curdir = root,
