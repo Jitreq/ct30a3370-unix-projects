@@ -34,6 +34,27 @@ size_t rle_encode(const unsigned char *input, size_t length, unsigned char *outp
     return used;
 }
 
+bool rle_count(const unsigned char *data, size_t length, uint64_t *total) {
+    uint64_t sum = 0;
+
+    assert(data != NULL || length == 0);
+    assert(total != NULL);
+    if (length % RLE_RUN_SIZE != 0) {
+        return false;
+    }
+    for (size_t offset = 0; offset < length; offset += RLE_RUN_SIZE) {
+        uint32_t count;
+
+        (void)memcpy(&count, data + offset, sizeof count);
+        if (sum > UINT64_MAX - count) {
+            return false;
+        }
+        sum += count;
+    }
+    *total = sum;
+    return true;
+}
+
 void rle_writer_init(RleWriter *writer, int fd) {
     assert(writer != NULL);
     assert(fd >= 0);
