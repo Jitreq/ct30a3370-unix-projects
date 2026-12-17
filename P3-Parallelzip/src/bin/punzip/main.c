@@ -53,6 +53,9 @@ int main(int argc, char *argv[]) {
     bool close_output = false;
 
     if (!output_is_stdout(opts.output)) {
+        if (same_file_path(opts.output, opts.paths[0])) {
+            fatal_error("punzip", ERROR_SAME_FILE, NULL);
+        }
         output = open(opts.output, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
         if (output < 0) {
             fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts.output);

@@ -80,3 +80,12 @@ load test_helper
     [ -f "$TMP/out.bin" ]
     [ ! -s "$TMP/out.bin" ]
 }
+
+@test "rejects -o naming an input archive" {
+    write_run 3 97 > "$TMP/in.z"
+    before=$(stat -c %s "$TMP/in.z")
+    run "$BIN_PUNZIP" -o "$TMP/in.z" "$TMP/in.z"
+    [ "$status" -eq 8 ]
+    [ "$output" = "punzip: input and output must differ" ]
+    [ "$(stat -c %s "$TMP/in.z")" -eq "$before" ]
+}
