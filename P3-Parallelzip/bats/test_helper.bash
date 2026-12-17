@@ -4,6 +4,7 @@ setup()
 {
     PROJECT_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
     BIN="${BINARY_PATH:-$PROJECT_ROOT/../build/pzip}"
+    BIN_PUNZIP="${PUNZIP_PATH:-$PROJECT_ROOT/../build/punzip}"
     TMP="$BATS_TEST_TMPDIR"
 }
 
@@ -24,4 +25,10 @@ write_run()
 pzip_to_file()
 {
     run bash -c "\"$BIN\" \"\$@\" > \"$TMP/out.z\"" _ "$@"
+}
+
+# Run punzip with stdout redirected to a file, since the output is binary.
+punzip_to_file()
+{
+    run bash -c "\"$BIN_PUNZIP\" \"\$@\" > \"$TMP/out.bin\"" _ "$@"
 }
