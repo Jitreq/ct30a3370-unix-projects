@@ -245,7 +245,6 @@ static void encode_visit(const char *path, void *context) {
         ssize_t length = read_chunk(fd, input, sizeof input);
 
         if (length < 0) {
-            /* Drop the input descriptor before failing the read. */
             (void)close(fd);
             fatal_error("pzip", ERROR_READ, NULL);
         }
@@ -299,7 +298,6 @@ int main(int argc, char *argv[]) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
     free(state.jobs);
-    /* Release validated input snapshot after workers stop. */
     free_inputs(&inputs);
     if (close_output && close(output) != 0) {
         fatal_error("pzip", ERROR_WRITE, NULL);

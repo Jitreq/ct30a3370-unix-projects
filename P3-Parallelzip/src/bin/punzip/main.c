@@ -160,7 +160,6 @@ static void decode_parallel(const Options *opts, int output) {
     if (ftruncate(output, (off_t)total) != 0) {
         fatal_error("punzip", ERROR_WRITE, NULL);
     }
-    /* Release decoded worker job slots. */
     free(jobs);
 }
 
@@ -176,7 +175,6 @@ static void validate_input(const char *path) {
         (void)close(fd);
         fatal_error("punzip", ERROR_READ, NULL);
     }
-    /* Close an invalid archive before reporting the format error. */
     if (info.st_size % RLE_RUN_SIZE != 0) {
         (void)close(fd);
         fatal_error("punzip", ERROR_FORMAT, NULL);
