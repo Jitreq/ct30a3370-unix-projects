@@ -107,3 +107,13 @@ load test_helper
     [ "$output" = "punzip: invalid compressed data" ]
     [ ! -e "$TMP/out.bin" ]
 }
+
+@test "rejects -o naming a later input archive" {
+    write_run 2 97 > "$TMP/a.z"
+    write_run 3 98 > "$TMP/b.z"
+    before=$(stat -c %s "$TMP/b.z")
+    run "$BIN_PUNZIP" -o "$TMP/b.z" "$TMP/a.z" "$TMP/b.z"
+    [ "$status" -eq 8 ]
+    [ "$output" = "punzip: input and output must differ" ]
+    [ "$(stat -c %s "$TMP/b.z")" -eq "$before" ]
+}
