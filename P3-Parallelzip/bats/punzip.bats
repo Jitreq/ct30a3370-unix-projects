@@ -99,3 +99,11 @@ load test_helper
     { printf 'prefix'; cat "$TMP/in.bin"; } > "$TMP/expected.bin"
     cmp "$TMP/out.bin" "$TMP/expected.bin"
 }
+
+@test "does not create output for a truncated archive" {
+    printf 'abc' > "$TMP/bad.z"
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/bad.z"
+    [ "$status" -eq 7 ]
+    [ "$output" = "punzip: invalid compressed data" ]
+    [ ! -e "$TMP/out.bin" ]
+}
