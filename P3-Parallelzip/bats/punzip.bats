@@ -89,3 +89,13 @@ load test_helper
     [ "$output" = "punzip: input and output must differ" ]
     [ "$(stat -c %s "$TMP/in.z")" -eq "$before" ]
 }
+
+@test "appends in order when stdout is opened for append" {
+    printf 'prefix' > "$TMP/out.bin"
+    head -c 1048576 /dev/urandom > "$TMP/in.bin"
+    "$BIN" "$TMP/in.bin" > "$TMP/in.z"
+    run bash -c "\"$BIN_PUNZIP\" \"\$1\" >> \"\$2\"" _ "$TMP/in.z" "$TMP/out.bin"
+    [ "$status" -eq 0 ]
+    { printf 'prefix'; cat "$TMP/in.bin"; } > "$TMP/expected.bin"
+    cmp "$TMP/out.bin" "$TMP/expected.bin"
+}
