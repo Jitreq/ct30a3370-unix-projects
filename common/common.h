@@ -14,5 +14,6 @@ ssize_t read_chunk(int fd, void *buffer, size_t capacity);
 
 /* Write all size bytes, retrying EINTR and short writes; false on error. */
 bool write_all(int fd, const void *buffer, size_t size);
+bool pwrite_all(int fd, const void *buffer, size_t size, off_t offset);
 
 #endif // COMMON_H

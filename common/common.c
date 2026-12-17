@@ -44,13 +44,16 @@ ssize_t read_chunk(int fd, void *buffer, size_t capacity) {
     return (ssize_t)used;
 }
 
-bool write_all(int fd, const void *buffer, size_t size) {
+/* Shared retry loop for write_all/pwrite_all. */
+static bool write_loop(int fd, const void *buffer, size_t size, off_t offset, bool positioned) {
     const unsigned char *cursor = buffer;
 
     assert(fd >= 0);
     assert(buffer != NULL || size == 0);
+    assert(!positioned || offset >= 0);
     while (size > 0) {
-        ssize_t written = write(fd, cursor, size);
+        /* Retry only EINTR; a short write just advances the cursor. */
+        ssize_t written = positioned ? pwrite(fd, cursor, size, offset) : write(fd, cursor, size);
 
         if (written < 0 && errno == EINTR) {
             continue;
@@ -60,6 +63,15 @@ bool write_all(int fd, const void *buffer, size_t size) {
         }
         cursor += (size_t)written;
         size -= (size_t)written;
+        offset += (off_t)written;
     }
     return true;
+}
+
+bool write_all(int fd, const void *buffer, size_t size) {
+    return write_loop(fd, buffer, size, 0, false);
+}
+
+bool pwrite_all(int fd, const void *buffer, size_t size, off_t offset) {
+    return write_loop(fd, buffer, size, offset, true);
 }
