@@ -6,6 +6,7 @@
 #include <common.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 enum { RLE_READ_CHUNK = RLE_CHUNK_SIZE / RLE_RUN_SIZE * RLE_RUN_SIZE };
@@ -15,9 +16,14 @@ int main(int argc, char *argv[]) {
     Options opts = parse_cli(argc, argv, "punzip");
     unsigned char buffer[RLE_READ_CHUNK];
     int fd = open(opts.paths[0], O_RDONLY | O_NONBLOCK);
+    struct stat info;
 
     if (fd < 0) {
         fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts.paths[0]);
+    }
+    if (fstat(fd, &info) != 0 || info.st_size % RLE_RUN_SIZE != 0) {
+        (void)close(fd);
+        fatal_error("punzip", ERROR_FORMAT, NULL);
     }
     for (;;) {
         ssize_t got = read_chunk(fd, buffer, sizeof buffer);
