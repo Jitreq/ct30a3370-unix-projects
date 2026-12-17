@@ -41,3 +41,19 @@ load test_helper
     [ "$status" -eq 2 ]
     [ "$output" = "punzip: cannot open file '$TMP/missing.z'" ]
 }
+
+@test "concatenates several archives in argument order" {
+    write_run 2 97 > "$TMP/a.z"
+    write_run 1 98 > "$TMP/b.z"
+    punzip_to_file "$TMP/a.z" "$TMP/b.z"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.bin")" = "aab" ]
+}
+
+@test "ignores empty archives between non-empty ones" {
+    write_run 2 97 > "$TMP/a.z"
+    : > "$TMP/empty.z"
+    punzip_to_file "$TMP/a.z" "$TMP/empty.z" "$TMP/a.z"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.bin")" = "aaaa" ]
+}
