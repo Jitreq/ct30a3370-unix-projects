@@ -176,6 +176,7 @@ static void validate_input(const char *path) {
         (void)close(fd);
         fatal_error("punzip", ERROR_READ, NULL);
     }
+    /* Close an invalid archive before reporting the format error. */
     if (info.st_size % RLE_RUN_SIZE != 0) {
         (void)close(fd);
         fatal_error("punzip", ERROR_FORMAT, NULL);
