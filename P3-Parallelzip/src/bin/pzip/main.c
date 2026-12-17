@@ -245,6 +245,7 @@ static void encode_visit(const char *path, void *context) {
         ssize_t length = read_chunk(fd, input, sizeof input);
 
         if (length < 0) {
+            /* Drop the input descriptor before failing the read. */
             (void)close(fd);
             fatal_error("pzip", ERROR_READ, NULL);
         }
