@@ -298,6 +298,7 @@ int main(int argc, char *argv[]) {
         fatal_error("pzip", ERROR_WRITE, NULL);
     }
     free(state.jobs);
+    /* Release validated input snapshot after workers stop. */
     free_inputs(&inputs);
     if (close_output && close(output) != 0) {
         fatal_error("pzip", ERROR_WRITE, NULL);
