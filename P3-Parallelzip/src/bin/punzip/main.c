@@ -160,6 +160,7 @@ static void decode_parallel(const Options *opts, int output) {
     if (ftruncate(output, (off_t)total) != 0) {
         fatal_error("punzip", ERROR_WRITE, NULL);
     }
+    /* Release decoded worker job slots. */
     free(jobs);
 }
 
