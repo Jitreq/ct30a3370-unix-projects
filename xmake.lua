@@ -24,35 +24,34 @@ rule("project.c")
         target:set("toolset.ld", "clang")
     end)
 
+local function write_valgrind_wrapper(os_mod, io_mod, path_mod, root, name, binary)
+    local dir = path_mod.join(root, "build", "valgrind")
+    local wrapper = path_mod.join(dir, name)
+
+    os_mod.execv("mkdir", {"-p", dir})
+    io_mod.writefile(wrapper, string.format([[
+#!/bin/sh
+exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
+]], binary))
+    return wrapper
+end
+
 local function add_test_suite(module)
     add_tests("bats")
     on_test(function (target, opt)
         local root = os.projectdir()
         local binary = path.absolute(target:targetfile())
         if os.getenv("XMAKE_TEST_VALGRIND") then
-            local dir = path.join(root, "build", "valgrind")
-            local wrapper = path.join(dir, target:name())
-
-            os.execv("mkdir", {"-p", dir})
-            io.writefile(wrapper, string.format([[
-#!/bin/sh
-exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
-]], binary))
-            os.execv("chmod", {"+x", wrapper})
-            binary = wrapper
+            binary = write_valgrind_wrapper(os, io, path, root, target:name(),
+                path.relative(target:targetfile(), root))
         end
         local envs = {
             BINARY_PATH = binary,
             PUNZIP_PATH = path.join(root, "build", "punzip"),
         }
         if os.getenv("XMAKE_TEST_VALGRIND") and target:name() == "pzip" then
-            local punzip_wrapper = path.join(root, "build", "valgrind", "punzip")
-            io.writefile(punzip_wrapper, string.format([[
-#!/bin/sh
-exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
-]], path.join(root, "build", "punzip")))
-            os.execv("chmod", {"+x", punzip_wrapper})
-            envs.PUNZIP_PATH = punzip_wrapper
+            local punzip_rel = path.relative(path.join(root, "build", "punzip"), root)
+            envs.PUNZIP_PATH = write_valgrind_wrapper(os, io, path, root, "punzip", punzip_rel)
         end
         local ok = os.execv("bats", {path.join(module, "bats")}, {
             try = true,
