@@ -25,6 +25,7 @@ static void *worker_main(void *argument) {
 
     pthread_mutex_lock(&pool->mutex);
     for (;;) {
+        /* Find a ready slot under the lock; WORKER_MAX means none. */
         size_t found = WORKER_MAX;
 
         for (size_t i = 0; i < pool->slots; i++) {
@@ -42,15 +43,18 @@ static void *worker_main(void *argument) {
             pthread_cond_wait(&pool->work_ready, &pool->mutex);
             continue;
         }
+        /* Run the job unlocked so workers overlap. */
         pthread_mutex_unlock(&pool->mutex);
         pool->fn((char *)pool->jobs + found * pool->stride);
         pthread_mutex_lock(&pool->mutex);
+        /* Mark done and wake the main thread waiting in pool_wait(). */
         pool->state[found] = WORKER_DONE;
         pthread_cond_broadcast(&pool->work_done);
     }
     return NULL;
 }
 
+/* pthread_* return 0 on success or a positive error number, not a bool. */
 bool pool_init(WorkerPool *pool, size_t slots, void *jobs, size_t stride, void (*fn)(void *)) {
     size_t created = 0;
 
@@ -87,6 +91,7 @@ bool pool_init(WorkerPool *pool, size_t slots, void *jobs, size_t stride, void (
         }
         created++;
     }
+    /* Partial creation: stop the threads that exist and undo sync setup. */
     if (created != slots) {
         pthread_mutex_lock(&pool->mutex);
         pool->stop = true;
@@ -114,6 +119,7 @@ void pool_submit(WorkerPool *pool, size_t index) {
     assert(pool != NULL);
     assert(pool->slots > 0 && pool->slots <= (size_t)WORKER_MAX);
     pthread_mutex_lock(&pool->mutex);
+    /* Mark ready and poke one sleeping worker. */
     assert(pool->state[index % pool->slots] == WORKER_FREE);
     pool->state[index % pool->slots] = WORKER_READY;
     pthread_cond_signal(&pool->work_ready);
@@ -128,6 +134,7 @@ void pool_wait(WorkerPool *pool, size_t index) {
     slot = index % pool->slots;
     pthread_mutex_lock(&pool->mutex);
     assert(pool->state[slot] != WORKER_FREE);
+    /* Block until this slot is done, then hand it back as free. */
     while (pool->state[slot] != WORKER_DONE) {
         pthread_cond_wait(&pool->work_done, &pool->mutex);
     }
