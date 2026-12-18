@@ -5,11 +5,18 @@
 
 #include <assert.h>
 #include <common.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <sys/stat.h>
-#include <sys/types.h>
+#include <unistd.h>
 
 enum { SPOOL_BLOCK_SIZE = 64 * 1024 };
+
+static bool same_output(const Options *opts) {
+    assert(opts != NULL);
+    assert(opts->output == NULL || opts->input != NULL);
+    return opts->output != NULL && same_file_path(opts->input, opts->output);
+}
 
 static FILE *open_input(const Options *opts) {
     FILE *input = stdin;
@@ -24,9 +31,6 @@ static FILE *open_input(const Options *opts) {
     }
     /* fopen succeeds on directories, but reading them fails. */
     if (fstat(fileno(input), &info) != 0 || S_ISDIR(info.st_mode)) {
-        if (input != stdin) {
-            (void)fclose(input);
-        }
         fatal_read();
     }
     return input;
@@ -117,11 +121,10 @@ int main(int argc, char *argv[]) {
     FILE *output;
     off_t size;
 
-    input = open_input(&opts);
-    if (opts.output != NULL && opts.input != NULL && same_file_path(opts.input, opts.output)) {
-        (void)fclose(input);
+    if (same_output(&opts)) {
         fatal_same_file();
     }
+    input = open_input(&opts);
     output = open_output(&opts);
     size = prepare_input(&input);
     reverse_stream(input, output, size);
