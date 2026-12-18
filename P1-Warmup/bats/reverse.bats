@@ -83,6 +83,13 @@ load test_helper
     [ "$(cat "$TMP/err.txt")" = "error: cannot open file '$TMP/missing.txt'" ]
 }
 
+@test "reports an output file that cannot be opened" {
+    printf 'data\n' > "$TMP/in.txt"
+    run "$BIN" "$TMP/in.txt" "$TMP/no-such-dir/out.txt"
+    [ "$status" -eq 1 ]
+    [ "$output" = "error: cannot open file '$TMP/no-such-dir/out.txt'" ]
+}
+
 @test "preserves binary data including NUL bytes" {
     printf 'a\0b\nc\0d\n' > "$TMP/in.bin"
     printf 'c\0d\na\0b\n' > "$TMP/expected.bin"
