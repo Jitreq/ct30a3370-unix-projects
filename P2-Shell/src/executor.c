@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -47,7 +48,7 @@ static bool run_builtin(ShellPath *path, const Command *command) {
     return false;
 }
 
-/* Child half of fork: redirect stdout+stderr, then find the program and execv; never returns. */
+/* Child half of fork: redirect stdout+stderr, then execv; never returns. */
 static void child_exec(const ShellPath *path, const Command *command) {
     char program[PROGRAM_PATH_SIZE];
 
@@ -63,6 +64,7 @@ static void child_exec(const ShellPath *path, const Command *command) {
             (void)close(fd);
         }
     }
+
     if (!path_resolve(path, command->args[0], program, sizeof program)) {
         error_report(ERR_COMMAND_NOT_FOUND, command->args[0]);
         _exit(ERROR_EXEC);
