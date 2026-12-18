@@ -33,6 +33,7 @@ local function write_valgrind_wrapper(os_mod, io_mod, path_mod, root, name, bina
 #!/bin/sh
 exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
 ]], binary))
+    os_mod.execv("chmod", {"+x", wrapper})
     return wrapper
 end
 
