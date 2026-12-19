@@ -41,7 +41,7 @@ static void copy_range(FILE *input, off_t start, FILE *output, off_t end) {
     }
 }
 
-/* Emit lines from a seekable input in reverse with a fixed 64 KiB buffer. */
+/* Emit lines from a seekable input in reverse using a fixed 64 KiB buffer. */
 void reverse_stream(FILE *input, FILE *output, off_t size) {
     unsigned char buffer[BLOCK_SIZE];
     off_t end = size;
