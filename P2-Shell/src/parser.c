@@ -68,21 +68,6 @@ static ErrorKind parse_word(Parser *parser) {
     return ERR_NONE;
 }
 
-static ErrorKind parse_redirect(Parser *parser) {
-    /* '>' needs a command word, one target, and no earlier target. */
-    if (parser->command->argc == 0 || parser->command->redirect != NULL) {
-        return ERR_REDIRECT_SYNTAX;
-    }
-    parser->cursor.at += strspn(parser->cursor.at, " \t");
-    if (*parser->cursor.at == '\0' || *parser->cursor.at == '\n' || *parser->cursor.at == '>' ||
-        *parser->cursor.at == '&') {
-        return ERR_REDIRECT_SYNTAX;
-    }
-    parser->command->redirect = parser->cursor.at;
-    finish_word(&parser->cursor);
-    return ERR_NONE;
-}
-
 static ErrorKind parse_ampersand(Parser *parser) {
     /* Both sides of & must be real commands. */
     if (parser->command->argc == 0) {
@@ -98,6 +83,25 @@ static ErrorKind parse_ampersand(Parser *parser) {
     return ERR_NONE;
 }
 
+static ErrorKind parse_redirect(Parser *parser) {
+    /* '>' needs a command word, one target, and no earlier target. */
+    if (parser->command->argc == 0 || parser->command->redirect != NULL) {
+        return ERR_REDIRECT_SYNTAX;
+    }
+    parser->cursor.at += strspn(parser->cursor.at, " \t");
+    if (*parser->cursor.at == '\0' || *parser->cursor.at == '\n' || *parser->cursor.at == '>' ||
+        *parser->cursor.at == '&') {
+        return ERR_REDIRECT_SYNTAX;
+    }
+    parser->command->redirect = parser->cursor.at;
+    finish_word(&parser->cursor);
+    return ERR_NONE;
+}
+
+/*
+ * Parse one line in place. '>' and '&' are standalone operators even without
+ * surrounding whitespace; a malformed line reports one error and runs nothing.
+ */
 ErrorKind parse_line(char *line, CommandList *list) {
     Parser parser;
     ErrorKind error;
@@ -107,7 +111,6 @@ ErrorKind parse_line(char *line, CommandList *list) {
     parser = (Parser){{line, '\0'}, list, 0, &list->commands[0]};
     parser.command->argc = 0;
     parser.command->redirect = NULL;
-    list->count = 0;
 
     for (;;) {
         char op = '\0';
