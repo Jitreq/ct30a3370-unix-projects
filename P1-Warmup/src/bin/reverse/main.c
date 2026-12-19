@@ -90,7 +90,7 @@ static off_t prepare_input(FILE **input_ptr) {
         (void)fclose(input);
     }
     input = spool;
-    if (fseeko(input, 0, SEEK_END) != 0) {
+    if (fflush(spool) != 0 || fseeko(input, 0, SEEK_END) != 0) {
         fatal_read();
     }
     size = ftello(input);
