@@ -44,15 +44,15 @@ local function add_test_suite(module)
         local binary = path.absolute(target:targetfile())
         if os.getenv("XMAKE_TEST_VALGRIND") then
             binary = write_valgrind_wrapper(os, io, path, root, target:name(),
-                path.relative(target:targetfile(), root))
+                path.absolute(target:targetfile()))
         end
         local envs = {
             BINARY_PATH = binary,
             PUNZIP_PATH = path.join(root, "build", "punzip"),
         }
         if os.getenv("XMAKE_TEST_VALGRIND") and target:name() == "pzip" then
-            local punzip_rel = path.relative(path.join(root, "build", "punzip"), root)
-            envs.PUNZIP_PATH = write_valgrind_wrapper(os, io, path, root, "punzip", punzip_rel)
+            local punzip_path = path.absolute(path.join(root, "build", "punzip"))
+            envs.PUNZIP_PATH = write_valgrind_wrapper(os, io, path, root, "punzip", punzip_path)
         end
         local ok = os.execv("bats", {path.join(module, "bats")}, {
             try = true,
