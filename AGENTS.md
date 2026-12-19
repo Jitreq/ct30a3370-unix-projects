@@ -6,7 +6,7 @@ Small C23 systems projects built with clang and xmake, each in its own top-level
 
 ## Tooling
 
-Run every build, format, test, and analysis command in the dev container, never on the host.
+Run all build, format, test, and analysis commands in the dev container, never on the host.
 
 ```sh
 devcontainer exec --workspace-folder <repo> <cmd>
