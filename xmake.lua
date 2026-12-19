@@ -28,6 +28,9 @@ local function write_valgrind_wrapper(os_mod, io_mod, path_mod, root, name, bina
     local dir = path_mod.join(root, "build", "valgrind")
     local wrapper = path_mod.join(dir, name)
 
+    if not os_mod.isfile(binary) then
+        os_mod.raise(string.format("valgrind wrapper binary not found: %s", binary))
+    end
     os_mod.execv("mkdir", {"-p", dir})
     io_mod.writefile(wrapper, string.format([[
 #!/bin/sh
