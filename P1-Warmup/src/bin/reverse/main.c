@@ -110,8 +110,8 @@ static void finish_stream(FILE *input, FILE *output) {
     if (input != stdin) {
         (void)fclose(input);
     }
-    if (output != stdout) {
-        (void)fclose(output);
+    if (output != stdout && fclose(output) != 0) {
+        fatal_write();
     }
 }
 
