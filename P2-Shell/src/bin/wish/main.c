@@ -29,6 +29,8 @@ int main(int argc, char *argv[]) {
 
     path_init(&path);
     for (;;) {
+        ErrorKind error;
+
         if (interactive) {
             (void)fputs("wish> ", stdout);
             (void)fflush(stdout);
@@ -44,7 +46,7 @@ int main(int argc, char *argv[]) {
             }
             break;
         }
-        ErrorKind error = parse_line(line, &list);
+        error = parse_line(line, &list);
         if (error != ERR_NONE) {
             error_report(error, NULL);
             continue;
