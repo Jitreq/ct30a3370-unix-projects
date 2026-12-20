@@ -28,6 +28,29 @@ typedef struct PunzipJob {
     bool ok;
 } PunzipJob;
 
+/* Identity of an input archive captured during validation. */
+typedef struct ArchiveInput {
+    dev_t dev;
+    ino_t ino;
+} ArchiveInput;
+
+/* Recheck an opened archive against its validated identity and alignment. */
+static ErrorCode check_archive(int fd, const ArchiveInput *input) {
+    struct stat info;
+
+    if (fstat(fd, &info) != 0) {
+        return ERROR_READ;
+    }
+    if (!S_ISREG(info.st_mode) || info.st_dev != input->dev || info.st_ino != input->ino ||
+        info.st_size < 0) {
+        return ERROR_READ;
+    }
+    if (info.st_size % RLE_RUN_SIZE != 0) {
+        return ERROR_FORMAT;
+    }
+    return SUCCESS;
+}
+
 /* pwrite needs a non-append regular file; everything else streams in order. */
 static bool output_seekable(int fd) {
     struct stat info;
@@ -41,16 +64,23 @@ static bool output_seekable(int fd) {
 }
 
 /* Pipe/append path: decode chunks in order with write(). */
-static ErrorCode decode_sequential(const Options *opts, int output, const char **detail) {
+static ErrorCode decode_sequential(const Options *opts, const ArchiveInput *inputs, int output,
+                                   const char **detail) {
     unsigned char buffer[RLE_READ_CHUNK];
     uint64_t total = 0;
 
     for (size_t i = 0; i < opts->count; i++) {
+        ErrorCode status;
         int fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
 
         if (fd < 0) {
             *detail = opts->paths[i];
             return ERROR_FILE_NOT_FOUND;
+        }
+        status = check_archive(fd, &inputs[i]);
+        if (status != SUCCESS) {
+            (void)close(fd);
+            return status;
         }
         for (;;) {
             uint64_t added;
@@ -100,7 +130,8 @@ static bool drain_one(WorkerPool *pool, size_t index) {
 }
 
 /* Regular-file path: running counts give each chunk its pwrite offset. */
-static ErrorCode decode_parallel(const Options *opts, int output, const char **detail) {
+static ErrorCode decode_parallel(const Options *opts, const ArchiveInput *inputs, int output,
+                                 const char **detail) {
     WorkerPool pool;
     size_t slots = worker_count(SIZE_MAX);
     PunzipJob *jobs = malloc(slots * sizeof(PunzipJob));
@@ -118,11 +149,17 @@ static ErrorCode decode_parallel(const Options *opts, int output, const char **d
         return ERROR_THREAD;
     }
     for (size_t i = 0; i < opts->count; i++) {
+        ErrorCode status;
         fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
 
         if (fd < 0) {
             *detail = opts->paths[i];
             error = ERROR_FILE_NOT_FOUND;
+            goto fail;
+        }
+        status = check_archive(fd, &inputs[i]);
+        if (status != SUCCESS) {
+            error = status;
             goto fail;
         }
         for (;;) {
@@ -190,27 +227,35 @@ fail:
     return error;
 }
 
-/* Check regular file and record alignment before opening the output. */
-static void validate_input(const char *path) {
+/* Validate regular file and record alignment, saving its identity. */
+static ErrorCode validate_input(const char *path, ArchiveInput *input, const char **detail) {
     struct stat info;
     int fd = open(path, O_RDONLY | O_NONBLOCK);
+
     if (fd < 0) {
-        fatal_error("punzip", ERROR_FILE_NOT_FOUND, path);
+        *detail = path;
+        return ERROR_FILE_NOT_FOUND;
     }
     /* Archives must be regular files made of whole records. */
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
         (void)close(fd);
-        fatal_error("punzip", ERROR_READ, NULL);
+        return ERROR_READ;
     }
     if (info.st_size % RLE_RUN_SIZE != 0) {
         (void)close(fd);
-        fatal_error("punzip", ERROR_FORMAT, NULL);
+        return ERROR_FORMAT;
     }
+    input->dev = info.st_dev;
+    input->ino = info.st_ino;
     (void)close(fd);
+    return SUCCESS;
 }
 
 int main(int argc, char *argv[]) {
     Options opts;
+    ArchiveInput *inputs;
+    const char *detail = NULL;
+    ErrorCode error = SUCCESS;
     int output = STDOUT_FILENO;
     bool close_output = false;
     bool stdout_output;
@@ -227,35 +272,40 @@ int main(int argc, char *argv[]) {
             }
         }
     }
+    inputs = calloc(opts.count, sizeof *inputs);
+    if (inputs == NULL) {
+        fatal_error("punzip", ERROR_MEMORY_ALLOCATION, NULL);
+    }
     /* Validate every archive before creating/truncating the output. */
     for (size_t i = 0; i < opts.count; i++) {
-        validate_input(opts.paths[i]);
+        error = validate_input(opts.paths[i], &inputs[i], &detail);
+        if (error != SUCCESS) {
+            free(inputs);
+            fatal_error("punzip", error, detail);
+        }
     }
     if (!stdout_output) {
         output = open(opts.output, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
         if (output < 0) {
+            free(inputs);
             fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts.output);
         }
         close_output = true;
     }
 
     /* Parallel pwrite only works for seekable regular files. */
-    {
-        ErrorCode error;
-        const char *detail = NULL;
-
-        if (output_seekable(output)) {
-            error = decode_parallel(&opts, output, &detail);
-        } else {
-            error = decode_sequential(&opts, output, &detail);
-        }
-        if (close_output && close(output) != 0 && error == SUCCESS) {
-            error = ERROR_WRITE;
-            detail = NULL;
-        }
-        if (error != SUCCESS) {
-            fatal_error("punzip", error, detail);
-        }
+    if (output_seekable(output)) {
+        error = decode_parallel(&opts, inputs, output, &detail);
+    } else {
+        error = decode_sequential(&opts, inputs, output, &detail);
+    }
+    free(inputs);
+    if (close_output && close(output) != 0 && error == SUCCESS) {
+        error = ERROR_WRITE;
+        detail = NULL;
+    }
+    if (error != SUCCESS) {
+        fatal_error("punzip", error, detail);
     }
     return SUCCESS;
 }
