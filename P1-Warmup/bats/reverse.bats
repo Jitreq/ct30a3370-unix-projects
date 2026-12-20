@@ -148,3 +148,19 @@ load test_helper
 
     cmp "$TMP/out.txt" "$TMP/expected.txt"
 }
+
+@test "fails fast when output cannot be opened" {
+    run timeout 2 bash -c 'yes | "$1" /dev/stdin "$2"' _ "$BIN" "$TMP/no-such-dir/out.txt"
+
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"cannot open file '$TMP/no-such-dir/out.txt'"* ]]
+}
+
+@test "reports a write error on a full output device" {
+    printf 'data\n' > "$TMP/in.txt"
+
+    run "$BIN" "$TMP/in.txt" /dev/full
+
+    [ "$status" -eq 1 ]
+    [ "$output" = "error: write failed" ]
+}

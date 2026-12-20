@@ -5,12 +5,13 @@
 
 #include <assert.h>
 #include <common.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-enum { SPOOL_BLOCK_SIZE = 64 * 1024 };
+enum { SPOOL_BLOCK_SIZE = 64 * 1024, OUTPUT_MODE = 0666 };
 
 static bool same_output(const Options *opts) {
     assert(opts != NULL);
@@ -38,16 +39,35 @@ static FILE *open_input(const Options *opts) {
 
 static FILE *open_output(const Options *opts) {
     FILE *output;
+    int fd;
 
     assert(opts != NULL);
     if (opts->output == NULL) {
         return stdout;
     }
-    output = fopen(opts->output, "w");
+    /* Open without truncating; preparation failures must preserve the old file. */
+    fd = open(opts->output, O_WRONLY | O_CREAT, OUTPUT_MODE);
+    if (fd < 0) {
+        fatal_open(opts->output);
+    }
+    output = fdopen(fd, "w");
     if (output == NULL) {
+        (void)close(fd);
         fatal_open(opts->output);
     }
     return output;
+}
+
+static void truncate_output(FILE *output) {
+    struct stat info;
+
+    assert(output != NULL);
+    if (fstat(fileno(output), &info) != 0) {
+        fatal_write();
+    }
+    if (S_ISREG(info.st_mode) && ftruncate(fileno(output), 0) != 0) {
+        fatal_write();
+    }
 }
 
 /* Pipes and terminals are spooled to an anonymous temp file first. */
@@ -152,8 +172,11 @@ int main(int argc, char *argv[]) {
         fatal_same_file();
     }
     input = open_input(&opts);
-    size = prepare_input(&input);
     output = open_output(&opts);
+    size = prepare_input(&input);
+    if (opts.output != NULL) {
+        truncate_output(output);
+    }
     reverse_stream(input, output, size);
     finish_stream(input, output);
     return SUCCESS;
