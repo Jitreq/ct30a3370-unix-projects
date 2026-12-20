@@ -322,3 +322,9 @@ EOF
     [ "$status" -eq 0 ]
     [[ "$output" != *"should-not-run"* ]]
 }
+
+@test "fails when error output cannot be written" {
+    printf 'echo hi >\nexit\n' > "$TMP/batch.txt"
+    run bash -c '"$1" "$2" 2>&-' _ "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 1 ]
+}

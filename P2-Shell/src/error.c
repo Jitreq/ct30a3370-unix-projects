@@ -5,6 +5,7 @@
 #include <common.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 enum { STDERR_FD = 2 };
 
@@ -35,7 +36,9 @@ static const ErrorMessage MESSAGES[ERR_KIND_COUNT] = {
 };
 
 static void write_text(const char *text) {
-    (void)write_all(STDERR_FD, text, strlen(text));
+    if (!write_all(STDERR_FD, text, strlen(text))) {
+        _exit((int)ERROR_IO);
+    }
 }
 
 /* Messages are static strings, written straight to stderr. */
