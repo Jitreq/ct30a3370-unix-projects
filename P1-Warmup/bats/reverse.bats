@@ -137,3 +137,14 @@ load test_helper
 
     cmp "$TMP/out.txt" "$TMP/expected.txt"
 }
+
+@test "reverses a pseudo-file that reports zero size" {
+    if [ ! -r /proc/version ]; then
+        skip "/proc/version is not readable"
+    fi
+    tac /proc/version > "$TMP/expected.txt"
+
+    "$BIN" /proc/version > "$TMP/out.txt"
+
+    cmp "$TMP/out.txt" "$TMP/expected.txt"
+}

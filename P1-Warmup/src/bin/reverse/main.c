@@ -57,6 +57,8 @@ static off_t prepare_input(FILE **input_ptr) {
     FILE *spool;
     size_t count;
     off_t size;
+    int first = EOF;
+    bool have_first = false;
 
     assert(input_ptr != NULL);
     input = *input_ptr;
@@ -66,13 +68,35 @@ static off_t prepare_input(FILE **input_ptr) {
         if (size < 0) {
             fatal_read();
         }
-        return size;
+        if (size > 0) {
+            return size;
+        }
+        /* Pseudo-files can report size 0 even when they contain data. */
+        if (fseeko(input, 0, SEEK_SET) != 0) {
+            fatal_read();
+        }
+        first = fgetc(input);
+        if (first == EOF) {
+            if (ferror(input)) {
+                fatal_read();
+            }
+            return 0;
+        }
+        have_first = true;
+    } else {
+        /* The failed seek may have set stdio's error flag. */
+        clearerr(input);
     }
-    /* The failed seek may have set stdio's error flag. */
-    clearerr(input);
     spool = tmpfile();
     if (spool == NULL) {
         fatal_temp();
+    }
+    if (have_first) {
+        unsigned char byte = (unsigned char)first;
+
+        if (fwrite(&byte, 1, 1, spool) != 1) {
+            fatal_write();
+        }
     }
     for (;;) {
         count = fread(copy, 1, sizeof copy, input);
