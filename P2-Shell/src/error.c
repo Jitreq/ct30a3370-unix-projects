@@ -28,6 +28,7 @@ static const ErrorMessage MESSAGES[ERR_KIND_COUNT] = {
     [ERR_PATH_TOO_LONG] = {"wish: path entry is too long\n", NULL},
     [ERR_PATH_TOTAL_TOO_LONG] = {"wish: path is too long\n", NULL},
     [ERR_FORK] = {"wish: cannot create process\n", NULL},
+    [ERR_WAIT] = {"wish: wait failed\n", NULL},
     [ERR_COMMAND_NOT_FOUND] = {"wish: command not found: ", "\n"},
     [ERR_EXEC] = {"wish: cannot execute: ", "\n"},
     [ERR_REDIRECT_OPEN] = {"wish: cannot redirect output to: ", "\n"},

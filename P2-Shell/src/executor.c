@@ -190,8 +190,13 @@ void execute_line(ShellPath *path, const CommandList *list) {
 
     for (size_t i = 0; i < pid_count; i++) {
         int status;
+        pid_t waited;
 
-        while (waitpid(pids[i], &status, 0) == -1 && errno == EINTR) {
+        do {
+            waited = waitpid(pids[i], &status, 0);
+        } while (waited == -1 && errno == EINTR);
+        if (waited == -1) {
+            error_report(ERR_WAIT, NULL);
         }
     }
 }
