@@ -389,3 +389,16 @@ load test_helper
     [ "$status" -eq 4 ]
     [ "$output" = "pzip: write failed" ]
 }
+
+@test "splits a run longer than 32 bits" {
+    if [[ "$BIN" == */build/valgrind/* ]]; then
+        skip "4 GiB sparse input is too slow under valgrind"
+    fi
+    truncate -s 4294967300 "$TMP/zeros.bin"
+    printf '\377\377\377\377\000\005\000\000\000\000' > "$TMP/expected.z"
+
+    pzip_to_file "$TMP/zeros.bin"
+
+    [ "$status" -eq 0 ]
+    cmp "$TMP/out.z" "$TMP/expected.z"
+}

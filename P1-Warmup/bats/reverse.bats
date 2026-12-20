@@ -127,3 +127,13 @@ load test_helper
     [ "$status" -ne 0 ]
     [ "$(cat "$TMP/out.txt")" = "keep me" ]
 }
+
+@test "reverses a line spanning several blocks" {
+    head -c 200000 /dev/zero | tr '\0' 'x' > "$TMP/longline.txt"
+    printf '\nnext\n' >> "$TMP/longline.txt"
+    tac "$TMP/longline.txt" > "$TMP/expected.txt"
+
+    "$BIN" "$TMP/longline.txt" > "$TMP/out.txt"
+
+    cmp "$TMP/out.txt" "$TMP/expected.txt"
+}
