@@ -159,8 +159,14 @@ static bool walk_inputs(const Options *opts, VisitFn visit, void *context) {
     return true;
 }
 
+typedef struct PzipInput {
+    char *path;
+    dev_t dev;
+    ino_t ino;
+} PzipInput;
+
 typedef struct InputList {
-    char **paths;
+    PzipInput *entries;
     size_t count;
     size_t capacity;
 } InputList;
@@ -171,21 +177,22 @@ typedef struct ValidateContext {
     InputList *inputs;
 } ValidateContext;
 
-/* Copy one validated input path into the ordered list. */
-static void append_input(InputList *list, const char *path) {
+/* Copy one validated input path and its identity into the ordered list. */
+static void append_input(InputList *list, const char *path, const struct stat *info) {
     size_t length;
     char *copy;
 
     assert(list != NULL);
     assert(path != NULL);
+    assert(info != NULL);
     if (list->count == list->capacity) {
         size_t capacity = list->capacity == 0 ? 16 : list->capacity * 2;
-        char **paths = realloc(list->paths, capacity * sizeof *paths);
+        PzipInput *entries = realloc(list->entries, capacity * sizeof *entries);
 
-        if (paths == NULL) {
+        if (entries == NULL) {
             fatal_error("pzip", ERROR_MEMORY_ALLOCATION, NULL);
         }
-        list->paths = paths;
+        list->entries = entries;
         list->capacity = capacity;
     }
     length = strlen(path) + 1;
@@ -194,17 +201,19 @@ static void append_input(InputList *list, const char *path) {
         fatal_error("pzip", ERROR_MEMORY_ALLOCATION, NULL);
     }
     (void)memcpy(copy, path, length);
-    list->paths[list->count] = copy;
+    list->entries[list->count].path = copy;
+    list->entries[list->count].dev = info->st_dev;
+    list->entries[list->count].ino = info->st_ino;
     list->count++;
 }
 
 static void free_inputs(InputList *list) {
     assert(list != NULL);
     for (size_t i = 0; i < list->count; i++) {
-        free(list->paths[i]);
+        free(list->entries[i].path);
     }
-    free(list->paths);
-    list->paths = NULL;
+    free(list->entries);
+    list->entries = NULL;
     list->count = 0;
     list->capacity = 0;
 }
@@ -230,19 +239,27 @@ static void validate_visit(const char *path, void *context) {
         info.st_ino == check->output_stat.st_ino) {
         fatal_error("pzip", ERROR_SAME_FILE, NULL);
     }
-    append_input(check->inputs, path);
+    append_input(check->inputs, path, &info);
 }
 
-/* Read a file in 64 KiB chunks and feed the worker ring. */
-static void encode_visit(const char *path, void *context) {
-    PzipState *state = context;
-    unsigned char input[RLE_CHUNK_SIZE];
-    int fd = open(path, O_RDONLY | O_NONBLOCK);
+/* Read a validated file in 64 KiB chunks and feed the worker ring. */
+static void encode_input(const PzipInput *input, PzipState *state) {
+    unsigned char buffer[RLE_CHUNK_SIZE];
+    struct stat info;
+    int fd = open(input->path, O_RDONLY | O_NONBLOCK);
+
+    assert(input != NULL);
+    assert(state != NULL);
     if (fd < 0) {
-        fatal_error("pzip", ERROR_FILE_NOT_FOUND, path);
+        fatal_error("pzip", ERROR_FILE_NOT_FOUND, input->path);
+    }
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_dev != input->dev ||
+        info.st_ino != input->ino) {
+        (void)close(fd);
+        fatal_error("pzip", ERROR_READ, NULL);
     }
     for (;;) {
-        ssize_t length = read_chunk(fd, input, sizeof input);
+        ssize_t length = read_chunk(fd, buffer, sizeof buffer);
 
         if (length < 0) {
             (void)close(fd);
@@ -251,7 +268,7 @@ static void encode_visit(const char *path, void *context) {
         if (length == 0) {
             break;
         }
-        submit_chunk(state, input, (size_t)length);
+        submit_chunk(state, buffer, (size_t)length);
     }
     (void)close(fd);
 }
@@ -291,7 +308,7 @@ int main(int argc, char *argv[]) {
     }
     rle_writer_init(&state.writer, output);
     for (size_t i = 0; i < inputs.count; i++) {
-        encode_visit(inputs.paths[i], &state);
+        encode_input(&inputs.entries[i], &state);
     }
     finish_pool(&state);
     if (!rle_writer_finish(&state.writer)) {
