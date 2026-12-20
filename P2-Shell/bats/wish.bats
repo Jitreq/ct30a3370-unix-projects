@@ -324,9 +324,30 @@ EOF
 }
 
 @test "fails when error output cannot be written" {
+    if [[ "$BIN" == */build/valgrind/* ]]; then
+        skip "valgrind wrapper cannot run with stderr redirected to /dev/full"
+    fi
     printf 'echo hi >\nexit\n' > "$TMP/batch.txt"
+    run bash -c '"$1" "$2" 2>/dev/full' _ "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 1 ]
+}
+
+@test "runs normally when stderr is closed at startup" {
+    if [[ "$BIN" == */build/valgrind/* ]]; then
+        skip "valgrind fails when stderr is closed"
+    fi
+    printf 'cd %s/missing\necho after\nexit\n' "$TMP" > "$TMP/batch.txt"
     run bash -c '"$1" "$2" 2>&-' _ "$BIN" "$TMP/batch.txt"
-    [ "$status" -ne 0 ]
+    [ "$status" -eq 0 ]
+    [ "$output" = "after" ]
+}
+
+@test "does not leak the batch file descriptor to children" {
+    printf 'ls -l /proc/self/fd > %s/fds.txt\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ -f "$TMP/fds.txt" ]
+    ! grep -q "$TMP/batch.txt" "$TMP/fds.txt"
 }
 
 @test "rejects too many arguments on one line" {

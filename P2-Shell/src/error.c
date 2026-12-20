@@ -3,6 +3,7 @@
 #include "codes.h"
 
 #include <common.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -37,6 +38,7 @@ static const ErrorMessage MESSAGES[ERR_KIND_COUNT] = {
 
 static void write_text(const char *text) {
     if (!write_all(STDERR_FD, text, strlen(text))) {
+        (void)fflush(stdout);
         _exit((int)ERROR_IO);
     }
 }
