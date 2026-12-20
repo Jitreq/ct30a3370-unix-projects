@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -38,6 +39,8 @@ typedef struct PzipState {
     size_t slots;
     size_t next_fill;
     size_t next_drain;
+    ErrorCode error;
+    const char *error_detail;
 } PzipState;
 
 typedef void (*VisitFn)(const char *path, void *context);
@@ -52,7 +55,7 @@ static void encode_job(void *argument) {
 }
 
 /* Wait for the oldest encoded chunk, merge it, advance the drain index. */
-static void drain_one(PzipState *state) {
+static bool drain_one(PzipState *state) {
     size_t index;
     Job *job;
 
@@ -62,13 +65,16 @@ static void drain_one(PzipState *state) {
     job = pool_job(&state->pool, index);
     pool_wait(&state->pool, index);
     if (!rle_writer_push(&state->writer, job->out, job->out_len)) {
-        fatal_error("pzip", ERROR_WRITE, NULL);
+        state->error = ERROR_WRITE;
+        state->error_detail = NULL;
+        return false;
     }
     state->next_drain++;
+    return true;
 }
 
 /* Fill a free slot; if the ring is full, drain one first. */
-static void submit_chunk(PzipState *state, const unsigned char *data, size_t length) {
+static bool submit_chunk(PzipState *state, const unsigned char *data, size_t length) {
     Job *job;
     size_t index;
 
@@ -76,8 +82,8 @@ static void submit_chunk(PzipState *state, const unsigned char *data, size_t len
     assert(data != NULL);
     assert(length > 0 && length <= (size_t)RLE_CHUNK_SIZE);
     /* Ring full: drain the oldest slot before reusing it. */
-    if (state->next_fill - state->next_drain == state->slots) {
-        drain_one(state);
+    if (state->next_fill - state->next_drain == state->slots && !drain_one(state)) {
+        return false;
     }
     assert(state->next_fill - state->next_drain < state->slots);
     index = state->next_fill;
@@ -86,15 +92,19 @@ static void submit_chunk(PzipState *state, const unsigned char *data, size_t len
     job->in_len = length;
     pool_submit(&state->pool, index);
     state->next_fill++;
+    return true;
 }
 
 /* Drain remaining chunks and join the workers. */
-static void finish_pool(PzipState *state) {
+static bool finish_pool(PzipState *state) {
     assert(state != NULL);
     while (state->next_drain < state->next_fill) {
-        drain_one(state);
+        if (!drain_one(state)) {
+            return false;
+        }
     }
     pool_stop(&state->pool);
+    return true;
 }
 
 static int compare_names(const FTSENT **first, const FTSENT **second) {
@@ -244,7 +254,7 @@ static void validate_visit(const char *path, void *context) {
 }
 
 /* Read a validated file in 64 KiB chunks and feed the worker ring. */
-static void encode_input(const PzipInput *input, PzipState *state) {
+static bool encode_input(const PzipInput *input, PzipState *state) {
     unsigned char buffer[RLE_CHUNK_SIZE];
     struct stat info;
     int fd = open(input->path, O_RDONLY | O_NONBLOCK);
@@ -252,26 +262,36 @@ static void encode_input(const PzipInput *input, PzipState *state) {
     assert(input != NULL);
     assert(state != NULL);
     if (fd < 0) {
-        fatal_error("pzip", ERROR_FILE_NOT_FOUND, input->path);
+        state->error = ERROR_FILE_NOT_FOUND;
+        state->error_detail = input->path;
+        return false;
     }
     if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_dev != input->dev ||
         info.st_ino != input->ino) {
         (void)close(fd);
-        fatal_error("pzip", ERROR_READ, NULL);
+        state->error = ERROR_READ;
+        state->error_detail = NULL;
+        return false;
     }
     for (;;) {
         ssize_t length = read_chunk(fd, buffer, sizeof buffer);
 
         if (length < 0) {
             (void)close(fd);
-            fatal_error("pzip", ERROR_READ, NULL);
+            state->error = ERROR_READ;
+            state->error_detail = NULL;
+            return false;
         }
         if (length == 0) {
             break;
         }
-        submit_chunk(state, buffer, (size_t)length);
+        if (!submit_chunk(state, buffer, (size_t)length)) {
+            (void)close(fd);
+            return false;
+        }
     }
     (void)close(fd);
+    return true;
 }
 
 int main(int argc, char *argv[]) {
@@ -306,23 +326,59 @@ int main(int argc, char *argv[]) {
     state.slots = worker_count(SIZE_MAX);
     state.jobs = malloc(state.slots * sizeof(Job));
     if (state.jobs == NULL) {
+        free_inputs(&inputs);
+        if (close_output) {
+            (void)close(output);
+        }
         fatal_error("pzip", ERROR_MEMORY_ALLOCATION, NULL);
     }
-    if (!pool_init(&state.pool, state.slots, state.jobs, sizeof(Job), encode_job)) {
-        fatal_error("pzip", ERROR_THREAD, NULL);
-    }
-    rle_writer_init(&state.writer, output);
-    for (size_t i = 0; i < inputs.count; i++) {
-        encode_input(&inputs.entries[i], &state);
-    }
-    finish_pool(&state);
-    if (!rle_writer_finish(&state.writer)) {
-        fatal_error("pzip", ERROR_WRITE, NULL);
-    }
-    free(state.jobs);
-    free_inputs(&inputs);
-    if (close_output && close(output) != 0) {
-        fatal_error("pzip", ERROR_WRITE, NULL);
+
+    {
+        ErrorCode error = SUCCESS;
+        const char *detail = NULL;
+        char detail_buffer[4096];
+
+        if (!pool_init(&state.pool, state.slots, state.jobs, sizeof(Job), encode_job)) {
+            error = ERROR_THREAD;
+        } else {
+            bool pool_stopped = false;
+
+            rle_writer_init(&state.writer, output);
+            for (size_t i = 0; i < inputs.count; i++) {
+                if (!encode_input(&inputs.entries[i], &state)) {
+                    error = state.error;
+                    detail = state.error_detail;
+                    break;
+                }
+            }
+            if (error == SUCCESS) {
+                if (finish_pool(&state)) {
+                    pool_stopped = true;
+                } else {
+                    error = state.error;
+                    detail = state.error_detail;
+                }
+            }
+            if (!pool_stopped) {
+                pool_stop(&state.pool);
+            }
+            if (error == SUCCESS && !rle_writer_finish(&state.writer)) {
+                error = ERROR_WRITE;
+            }
+        }
+        if (detail != NULL) {
+            (void)snprintf(detail_buffer, sizeof detail_buffer, "%s", detail);
+            detail = detail_buffer;
+        }
+        free(state.jobs);
+        free_inputs(&inputs);
+        if (close_output && close(output) != 0 && error == SUCCESS) {
+            error = ERROR_WRITE;
+            detail = NULL;
+        }
+        if (error != SUCCESS) {
+            fatal_error("pzip", error, detail);
+        }
     }
     return SUCCESS;
 }

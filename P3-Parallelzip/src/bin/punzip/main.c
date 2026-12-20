@@ -41,7 +41,7 @@ static bool output_seekable(int fd) {
 }
 
 /* Pipe/append path: decode chunks in order with write(). */
-static void decode_sequential(const Options *opts, int output) {
+static ErrorCode decode_sequential(const Options *opts, int output, const char **detail) {
     unsigned char buffer[RLE_READ_CHUNK];
     uint64_t total = 0;
 
@@ -49,7 +49,8 @@ static void decode_sequential(const Options *opts, int output) {
         int fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
 
         if (fd < 0) {
-            fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts->paths[i]);
+            *detail = opts->paths[i];
+            return ERROR_FILE_NOT_FOUND;
         }
         for (;;) {
             uint64_t added;
@@ -57,7 +58,7 @@ static void decode_sequential(const Options *opts, int output) {
 
             if (got < 0) {
                 (void)close(fd);
-                fatal_error("punzip", ERROR_READ, NULL);
+                return ERROR_READ;
             }
             if (got == 0) {
                 break;
@@ -66,16 +67,17 @@ static void decode_sequential(const Options *opts, int output) {
             if ((size_t)got % RLE_RUN_SIZE != 0 || !rle_count(buffer, (size_t)got, &added) ||
                 added > (uint64_t)INT64_MAX - total) {
                 (void)close(fd);
-                fatal_error("punzip", ERROR_FORMAT, NULL);
+                return ERROR_FORMAT;
             }
             total += added;
             if (!rle_decode(buffer, (size_t)got, (RleTarget){output, RLE_SEQUENTIAL_OFFSET})) {
                 (void)close(fd);
-                fatal_error("punzip", ERROR_WRITE, NULL);
+                return ERROR_WRITE;
             }
         }
         (void)close(fd);
     }
+    return SUCCESS;
 }
 
 static void decode_job(void *argument) {
@@ -90,35 +92,38 @@ static void decode_job(void *argument) {
 }
 
 /* Wait for one chunk and check the worker write result. */
-static void drain_one(WorkerPool *pool, size_t index) {
+static bool drain_one(WorkerPool *pool, size_t index) {
     PunzipJob *job = pool_job(pool, index);
 
     pool_wait(pool, index);
-    if (!job->ok) {
-        fatal_error("punzip", ERROR_WRITE, NULL);
-    }
+    return job->ok;
 }
 
 /* Regular-file path: running counts give each chunk its pwrite offset. */
-static void decode_parallel(const Options *opts, int output) {
+static ErrorCode decode_parallel(const Options *opts, int output, const char **detail) {
     WorkerPool pool;
     size_t slots = worker_count(SIZE_MAX);
     PunzipJob *jobs = malloc(slots * sizeof(PunzipJob));
     size_t next_fill = 0;
     size_t next_drain = 0;
     uint64_t total = 0;
+    ErrorCode error;
+    int fd = -1;
 
     if (jobs == NULL) {
-        fatal_error("punzip", ERROR_MEMORY_ALLOCATION, NULL);
+        return ERROR_MEMORY_ALLOCATION;
     }
     if (!pool_init(&pool, slots, jobs, sizeof(PunzipJob), decode_job)) {
-        fatal_error("punzip", ERROR_THREAD, NULL);
+        free(jobs);
+        return ERROR_THREAD;
     }
     for (size_t i = 0; i < opts->count; i++) {
-        int fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
+        fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
 
         if (fd < 0) {
-            fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts->paths[i]);
+            *detail = opts->paths[i];
+            error = ERROR_FILE_NOT_FOUND;
+            goto fail;
         }
         for (;;) {
             PunzipJob *job;
@@ -128,14 +133,17 @@ static void decode_parallel(const Options *opts, int output) {
             assert(next_fill - next_drain <= slots);
             /* Ring full: wait for the oldest chunk before reusing its slot. */
             if (next_fill - next_drain == slots) {
-                drain_one(&pool, next_drain);
+                if (!drain_one(&pool, next_drain)) {
+                    error = ERROR_WRITE;
+                    goto fail;
+                }
                 next_drain++;
             }
             job = pool_job(&pool, next_fill);
             got = read_chunk(fd, job->in, sizeof job->in);
             if (got < 0) {
-                (void)close(fd);
-                fatal_error("punzip", ERROR_READ, NULL);
+                error = ERROR_READ;
+                goto fail;
             }
             if (got == 0) {
                 break;
@@ -143,8 +151,8 @@ static void decode_parallel(const Options *opts, int output) {
             /* Need aligned records and a running offset that still fits off_t. */
             if ((size_t)got % RLE_RUN_SIZE != 0 || !rle_count(job->in, (size_t)got, &added) ||
                 added > (uint64_t)INT64_MAX - total) {
-                (void)close(fd);
-                fatal_error("punzip", ERROR_FORMAT, NULL);
+                error = ERROR_FORMAT;
+                goto fail;
             }
             job->length = (size_t)got;
             job->offset = (off_t)total;
@@ -154,18 +162,32 @@ static void decode_parallel(const Options *opts, int output) {
             next_fill++;
         }
         (void)close(fd);
+        fd = -1;
     }
     /* Drain the tail before stopping workers. */
     while (next_drain < next_fill) {
-        drain_one(&pool, next_drain);
+        if (!drain_one(&pool, next_drain)) {
+            error = ERROR_WRITE;
+            goto fail;
+        }
         next_drain++;
     }
     pool_stop(&pool);
     /* Out-of-order pwrite can extend the file; clip it to the exact length. */
     if (ftruncate(output, (off_t)total) != 0) {
-        fatal_error("punzip", ERROR_WRITE, NULL);
+        free(jobs);
+        return ERROR_WRITE;
     }
     free(jobs);
+    return SUCCESS;
+
+fail:
+    if (fd >= 0) {
+        (void)close(fd);
+    }
+    pool_stop(&pool);
+    free(jobs);
+    return error;
 }
 
 /* Check regular file and record alignment before opening the output. */
@@ -218,13 +240,22 @@ int main(int argc, char *argv[]) {
     }
 
     /* Parallel pwrite only works for seekable regular files. */
-    if (output_seekable(output)) {
-        decode_parallel(&opts, output);
-    } else {
-        decode_sequential(&opts, output);
-    }
-    if (close_output && close(output) != 0) {
-        fatal_error("punzip", ERROR_WRITE, NULL);
+    {
+        ErrorCode error;
+        const char *detail = NULL;
+
+        if (output_seekable(output)) {
+            error = decode_parallel(&opts, output, &detail);
+        } else {
+            error = decode_sequential(&opts, output, &detail);
+        }
+        if (close_output && close(output) != 0 && error == SUCCESS) {
+            error = ERROR_WRITE;
+            detail = NULL;
+        }
+        if (error != SUCCESS) {
+            fatal_error("punzip", error, detail);
+        }
     }
     return SUCCESS;
 }

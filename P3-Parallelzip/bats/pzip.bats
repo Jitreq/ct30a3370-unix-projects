@@ -382,3 +382,10 @@ load test_helper
     [ "$status" -eq 4 ]
     [ "$output" = "pzip: write failed" ]
 }
+
+@test "reports a write failure with a full output device" {
+    head -c 4194304 /dev/urandom > "$TMP/in.bin"
+    run "$BIN" -o /dev/full "$TMP/in.bin"
+    [ "$status" -eq 4 ]
+    [ "$output" = "pzip: write failed" ]
+}
