@@ -42,6 +42,7 @@ static bool output_seekable(int fd) {
 /* Pipe/append path: decode chunks in order with write(). */
 static void decode_sequential(const Options *opts, int output) {
     unsigned char buffer[RLE_READ_CHUNK];
+    uint64_t total = 0;
 
     for (size_t i = 0; i < opts->count; i++) {
         int fd = open(opts->paths[i], O_RDONLY | O_NONBLOCK);
@@ -50,6 +51,7 @@ static void decode_sequential(const Options *opts, int output) {
             fatal_error("punzip", ERROR_FILE_NOT_FOUND, opts->paths[i]);
         }
         for (;;) {
+            uint64_t added;
             ssize_t got = read_chunk(fd, buffer, sizeof buffer);
 
             if (got < 0) {
@@ -60,10 +62,12 @@ static void decode_sequential(const Options *opts, int output) {
                 break;
             }
             /* Chunks must end on record boundaries to decode independently. */
-            if ((size_t)got % RLE_RUN_SIZE != 0) {
+            if ((size_t)got % RLE_RUN_SIZE != 0 || !rle_count(buffer, (size_t)got, &added) ||
+                added > (uint64_t)INT64_MAX - total) {
                 (void)close(fd);
                 fatal_error("punzip", ERROR_FORMAT, NULL);
             }
+            total += added;
             if (!rle_decode(buffer, (size_t)got, (RleTarget){output, RLE_SEQUENTIAL_OFFSET})) {
                 (void)close(fd);
                 fatal_error("punzip", ERROR_WRITE, NULL);
