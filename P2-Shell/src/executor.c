@@ -17,6 +17,21 @@
 
 enum { PROGRAM_PATH_SIZE = 4096, STDERR_FD = 2, OUTPUT_MODE = 0666 };
 
+/* Open a command's redirect target; report and return -1 on failure. */
+static int open_redirect(const Command *command) {
+    int fd = open(command->redirect, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
+
+    if (fd < 0) {
+        error_report(ERR_REDIRECT_OPEN, command->redirect);
+    }
+    return fd;
+}
+
+static bool is_builtin(const Command *command) {
+    return strcmp(command->args[0], "exit") == 0 || strcmp(command->args[0], "cd") == 0 ||
+           strcmp(command->args[0], "path") == 0;
+}
+
 /* Run exit, cd, or path in the shell process; true if handled. */
 static bool run_builtin(ShellPath *path, const Command *command) {
     if (strcmp(command->args[0], "exit") == 0) {
@@ -48,14 +63,72 @@ static bool run_builtin(ShellPath *path, const Command *command) {
     return false;
 }
 
+/* Redirect stdout+stderr for a built-in in the shell process. */
+static bool redirect_builtin(const Command *command, int saved[2], bool *changed) {
+    int fd;
+    int out_copy;
+    int err_copy;
+
+    *changed = false;
+    if (command->redirect == NULL) {
+        return true;
+    }
+    out_copy = dup(STDOUT_FILENO);
+    err_copy = dup(STDERR_FILENO);
+    if (out_copy < 0 || err_copy < 0) {
+        if (out_copy >= 0) {
+            (void)close(out_copy);
+        }
+        if (err_copy >= 0) {
+            (void)close(err_copy);
+        }
+        error_report(ERR_REDIRECT_OPEN, command->redirect);
+        return false;
+    }
+    fd = open_redirect(command);
+    if (fd < 0) {
+        (void)close(out_copy);
+        (void)close(err_copy);
+        return false;
+    }
+    if (dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) {
+        if (fd > STDERR_FD) {
+            (void)close(fd);
+        }
+        (void)dup2(out_copy, STDOUT_FILENO);
+        (void)dup2(err_copy, STDERR_FILENO);
+        (void)close(out_copy);
+        (void)close(err_copy);
+        error_report(ERR_REDIRECT_OPEN, command->redirect);
+        return false;
+    }
+    if (fd > STDERR_FD) {
+        (void)close(fd);
+    }
+    saved[0] = out_copy;
+    saved[1] = err_copy;
+    *changed = true;
+    return true;
+}
+
+static void restore_builtin_redirect(const int saved[2]) {
+    (void)dup2(saved[0], STDOUT_FILENO);
+    (void)dup2(saved[1], STDERR_FILENO);
+    (void)close(saved[0]);
+    (void)close(saved[1]);
+}
+
 /* Child half of fork: redirect stdout+stderr, then execv; never returns. */
 static void child_exec(const ShellPath *path, const Command *command) {
     char program[PROGRAM_PATH_SIZE];
 
     if (command->redirect != NULL) {
-        int fd = open(command->redirect, O_WRONLY | O_CREAT | O_TRUNC, OUTPUT_MODE);
+        int fd = open_redirect(command);
 
-        if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) {
+        if (fd < 0) {
+            _exit(ERROR_EXEC);
+        }
+        if (dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) {
             error_report(ERR_REDIRECT_OPEN, command->redirect);
             _exit(ERROR_EXEC);
         }
@@ -86,7 +159,19 @@ void execute_line(ShellPath *path, const CommandList *list) {
         const Command *command = &list->commands[i];
         pid_t pid;
 
-        if (run_builtin(path, command)) {
+        if (is_builtin(command)) {
+            int saved[2];
+            bool changed;
+
+            if (!redirect_builtin(command, saved, &changed)) {
+                continue;
+            }
+            (void)fflush(stdout);
+            (void)run_builtin(path, command);
+            (void)fflush(stdout);
+            if (changed) {
+                restore_builtin_redirect(saved);
+            }
             continue;
         }
         pid = fork();

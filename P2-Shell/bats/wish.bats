@@ -275,3 +275,20 @@ EOF
     [ ! -s "$TMP/out.txt" ]
     [[ "$(cat "$TMP/err.txt")" == *"wish: command not found: no_such_command_xyz"* ]]
 }
+
+@test "redirects built-in errors to a file" {
+    printf 'cd %s/missing > %s/out.txt\necho after\nexit\n' "$TMP" "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$output" = "after" ]
+    [[ "$(cat "$TMP/out.txt")" == *"wish: cannot change directory to: $TMP/missing"* ]]
+}
+
+@test "truncates the redirect target for built-ins" {
+    printf 'old content\n' > "$TMP/out.txt"
+    printf 'path /bin > %s/out.txt\necho ok\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$output" = "ok" ]
+    [ ! -s "$TMP/out.txt" ]
+}
