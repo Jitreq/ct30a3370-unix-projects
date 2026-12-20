@@ -118,3 +118,12 @@ load test_helper
     [ "$output" = "Input and output file must differ" ]
     [ "$(cat "$TMP/file.txt")" = "keep me" ]
 }
+
+@test "does not truncate output when input preparation fails" {
+    printf 'keep me\n' > "$TMP/out.txt"
+
+    run bash -c 'ulimit -n 5; printf "data\n" | "$1" /dev/stdin "$2"' _ "$BIN" "$TMP/out.txt"
+
+    [ "$status" -ne 0 ]
+    [ "$(cat "$TMP/out.txt")" = "keep me" ]
+}

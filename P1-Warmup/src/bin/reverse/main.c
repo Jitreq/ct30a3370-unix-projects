@@ -125,8 +125,8 @@ int main(int argc, char *argv[]) {
         fatal_same_file();
     }
     input = open_input(&opts);
-    output = open_output(&opts);
     size = prepare_input(&input);
+    output = open_output(&opts);
     reverse_stream(input, output, size);
     finish_stream(input, output);
     return SUCCESS;
