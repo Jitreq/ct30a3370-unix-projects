@@ -7,7 +7,7 @@ pzip input... [-o output]
 punzip input... [-o output]
 ```
 
-At least one input is required. Output goes to stdout by default. `-o output` writes to a file, and `-` means stdout. `--` ends option parsing. Multiple inputs are treated as one continuous byte stream, so a run spanning two files is merged into a single record.
+At least one input is required. Output goes to stdout by default. `-o output` writes to a file, and `-o -` means stdout. An input named `-` is a literal filename, not stdin. `--` ends option parsing. Multiple inputs are treated as one continuous byte stream, so a run spanning two files is merged into a single record.
 
 The archive format is a flat sequence of 5-byte records: a native-order 32-bit run count followed by one byte. There is no header, index or checksum, and counts are in host byte order, so archives are not portable across different endianness. Runs longer than `UINT32_MAX` are split into several records.
 
