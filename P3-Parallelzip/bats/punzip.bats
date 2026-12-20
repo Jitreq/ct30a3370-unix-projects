@@ -171,3 +171,35 @@ load test_helper
     [ "$status" -eq 4 ]
     [ "$output" = "punzip: write failed" ]
 }
+
+@test "reports a write failure with a full output device" {
+    write_run 3 97 > "$TMP/in.z"
+    run "$BIN_PUNZIP" -o /dev/full "$TMP/in.z"
+    [ "$status" -eq 4 ]
+    [ "$output" = "punzip: write failed" ]
+}
+
+@test "rejects aliased output paths" {
+    write_run 3 97 > "$TMP/in.z"
+    ln -s "$TMP/in.z" "$TMP/sym.z"
+    run "$BIN_PUNZIP" -o "$TMP/sym.z" "$TMP/in.z"
+    [ "$status" -eq 8 ]
+    [ "$output" = "punzip: input and output must differ" ]
+
+    ln "$TMP/in.z" "$TMP/hard.z"
+    run "$BIN_PUNZIP" -o "$TMP/hard.z" "$TMP/in.z"
+    [ "$status" -eq 8 ]
+    [ "$output" = "punzip: input and output must differ" ]
+}
+
+@test "ignores zero-count records in both decode paths" {
+    printf '\000\000\000\000\141\002\000\000\000\142' > "$TMP/in.z"
+
+    run bash -c '"$1" "$2"' _ "$BIN_PUNZIP" "$TMP/in.z"
+    [ "$status" -eq 0 ]
+    [ "$output" = "bb" ]
+
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/in.z"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.bin")" = "bb" ]
+}

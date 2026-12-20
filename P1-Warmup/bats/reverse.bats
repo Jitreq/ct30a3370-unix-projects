@@ -164,3 +164,36 @@ load test_helper
     [ "$status" -eq 1 ]
     [ "$output" = "error: write failed" ]
 }
+
+@test "rejects a symlink output that aliases the input" {
+    printf 'keep me\n' > "$TMP/in.txt"
+    ln -s "$TMP/in.txt" "$TMP/link.txt"
+
+    run "$BIN" "$TMP/in.txt" "$TMP/link.txt"
+
+    [ "$status" -eq 1 ]
+    [ "$output" = "Input and output file must differ" ]
+    [ "$(cat "$TMP/in.txt")" = "keep me" ]
+}
+
+@test "rejects a hardlink output that aliases the input" {
+    printf 'keep me\n' > "$TMP/in.txt"
+    ln "$TMP/in.txt" "$TMP/link.txt"
+
+    run "$BIN" "$TMP/in.txt" "$TMP/link.txt"
+
+    [ "$status" -eq 1 ]
+    [ "$output" = "Input and output file must differ" ]
+    [ "$(cat "$TMP/in.txt")" = "keep me" ]
+}
+
+@test "reverses input from a named fifo" {
+    mkfifo "$TMP/fifo"
+    (printf 'one\ntwo\n' > "$TMP/fifo") &
+    writer=$!
+
+    timeout 5 "$BIN" "$TMP/fifo" "$TMP/out.txt"
+    wait "$writer"
+
+    [ "$(cat "$TMP/out.txt")" = $'two\none' ]
+}

@@ -381,3 +381,50 @@ EOF
     [ "${lines[0]}" = "cwd-found" ]
     [ "${lines[1]}" = "cwd-found" ]
 }
+
+@test "reports too many path entries" {
+    local args=()
+    local i
+    for ((i = 1; i <= 33; i++)); do args+=("/dir$i"); done
+    printf 'path %s\necho after\nexit\n' "${args[*]}" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: too many path entries"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "reports an overlong path entry" {
+    local entry
+    entry="/$(printf 'a%.0s' {1..1024})"
+    printf 'path %s\necho after\nexit\n' "$entry" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: path entry is too long"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "reports a redirect target that cannot be opened" {
+    printf 'echo hi > %s/missing/out.txt\necho after\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: cannot redirect output to: $TMP/missing/out.txt"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "reports a built-in redirect target that cannot be opened" {
+    printf 'cd %s > %s/missing/out.txt\necho after\nexit\n' "$TMP" "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: cannot redirect output to: $TMP/missing/out.txt"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "reports a file that cannot be executed" {
+    printf 'not a script\n' > "$TMP/bad.sh"
+    chmod +x "$TMP/bad.sh"
+    printf '%s\necho after\nexit\n' "$TMP/bad.sh" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: cannot execute: $TMP/bad.sh"* ]]
+    [[ "$output" == *"after"* ]]
+}

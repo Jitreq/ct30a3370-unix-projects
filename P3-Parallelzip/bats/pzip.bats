@@ -402,3 +402,12 @@ load test_helper
     [ "$status" -eq 0 ]
     cmp "$TMP/out.z" "$TMP/expected.z"
 }
+
+@test "treats paths after -- as file names" {
+    printf 'aaa' > "$TMP/-q"
+    run bash -c 'cd "$1" && "$2" -- -q > out.z' _ "$TMP" "$BIN"
+    [ "$status" -eq 0 ]
+    run "$BIN_PUNZIP" -o "$TMP/out.bin" "$TMP/out.z"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/out.bin")" = "aaa" ]
+}
