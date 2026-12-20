@@ -35,12 +35,19 @@ local function write_valgrind_wrapper(os_mod, io_mod, path_mod, root, name, bina
     if not os_mod.isfile(binary) then
         os_mod.raise(string.format("valgrind wrapper binary not found: %s", binary))
     end
-    os_mod.execv("mkdir", {"-p", dir})
+    if os_mod.execv("mkdir", {"-p", dir}, {try = true}) ~= 0 then
+        os_mod.raise(string.format("failed to create valgrind wrapper directory: %s", dir))
+    end
     io_mod.writefile(wrapper, string.format([[
 #!/bin/sh
 exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
 ]], shell_quote(binary)))
-    os_mod.execv("chmod", {"+x", wrapper})
+    if not os_mod.isfile(wrapper) then
+        os_mod.raise(string.format("failed to write valgrind wrapper: %s", wrapper))
+    end
+    if os_mod.execv("chmod", {"+x", wrapper}, {try = true}) ~= 0 then
+        os_mod.raise(string.format("failed to make valgrind wrapper executable: %s", wrapper))
+    end
     return wrapper
 end
 
