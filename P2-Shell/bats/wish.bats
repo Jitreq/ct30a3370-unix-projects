@@ -328,3 +328,26 @@ EOF
     run bash -c '"$1" "$2" 2>&-' _ "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 1 ]
 }
+
+@test "rejects too many arguments on one line" {
+    {
+        printf 'echo'
+        for ((i = 0; i < 64; i++)); do printf ' a'; done
+        printf '\necho after\nexit\n'
+    } > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: too many arguments"* ]]
+    [[ "$output" == *"after"* ]]
+}
+
+@test "rejects too many parallel commands on one line" {
+    {
+        for ((i = 0; i < 64; i++)); do printf 'true & '; done
+        printf 'true\necho after\nexit\n'
+    } > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: too many parallel commands"* ]]
+    [[ "$output" == *"after"* ]]
+}
