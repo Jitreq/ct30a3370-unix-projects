@@ -33,12 +33,12 @@ static bool is_builtin(const Command *command) {
 }
 
 /* Run exit, cd, or path in the shell process; true if handled. */
-static bool run_builtin(ShellPath *path, const Command *command) {
+static bool run_builtin(ShellPath *path, const Command *command, bool *exit_requested) {
     if (strcmp(command->args[0], "exit") == 0) {
         if (command->argc != 1) {
             error_report(ERR_EXIT_ARGS, NULL);
         } else {
-            exit(SUCCESS);
+            *exit_requested = true;
         }
         return true;
     }
@@ -153,6 +153,7 @@ static void child_exec(const ShellPath *path, const Command *command) {
 void execute_line(ShellPath *path, const CommandList *list) {
     pid_t pids[MAX_COMMANDS];
     size_t pid_count = 0;
+    bool exit_requested = false;
 
     assert(path != NULL);
     assert(list != NULL);
@@ -169,10 +170,13 @@ void execute_line(ShellPath *path, const CommandList *list) {
                 continue;
             }
             (void)fflush(stdout);
-            (void)run_builtin(path, command);
+            (void)run_builtin(path, command, &exit_requested);
             (void)fflush(stdout);
             if (changed) {
                 restore_builtin_redirect(saved);
+            }
+            if (exit_requested) {
+                break;
             }
             continue;
         }
@@ -198,5 +202,8 @@ void execute_line(ShellPath *path, const CommandList *list) {
         if (waited == -1) {
             error_report(ERR_WAIT, NULL);
         }
+    }
+    if (exit_requested) {
+        exit(SUCCESS);
     }
 }

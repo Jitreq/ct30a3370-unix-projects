@@ -302,3 +302,23 @@ EOF
     [[ "$output" == *"wish: command not found: $TMP/bin/dircmd"* ]]
     [[ "$output" != *"cannot execute"* ]]
 }
+
+@test "waits for parallel commands before exiting" {
+    cat > "$TMP/slow.sh" <<EOF
+#!/bin/sh
+sleep 0.2
+echo done > "$TMP/late.txt"
+EOF
+    chmod +x "$TMP/slow.sh"
+    printf '%s & exit\n' "$TMP/slow.sh" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TMP/late.txt")" = "done" ]
+}
+
+@test "stops running commands after exit on the same line" {
+    printf 'sleep 0.1 & exit & echo should-not-run\nexit\n' > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"should-not-run"* ]]
+}
