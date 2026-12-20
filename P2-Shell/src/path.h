@@ -14,7 +14,12 @@ typedef struct ShellPath {
     char dirs[PATH_BUFFER_SIZE];
 } ShellPath;
 
-typedef enum PathStatus { PATH_OK = 0, PATH_TOO_MANY_ENTRIES, PATH_ENTRY_TOO_LONG } PathStatus;
+typedef enum PathStatus {
+    PATH_OK = 0,
+    PATH_TOO_MANY_ENTRIES,
+    PATH_ENTRY_TOO_LONG,
+    PATH_TOO_LONG
+} PathStatus;
 
 /* Initialize the search path to /bin. */
 void path_init(ShellPath *path);

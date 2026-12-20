@@ -25,11 +25,15 @@ PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
     }
     for (size_t i = 0; i < count; i++) {
         size_t length = strlen(dirs[i]);
+        size_t separator = i > 0 ? 1 : 0;
 
-        if (length > (size_t)MAX_PATH_LENGTH || used + length + 2 > sizeof joined) {
+        if (length > (size_t)MAX_PATH_LENGTH) {
             return PATH_ENTRY_TOO_LONG;
         }
-        if (i > 0) {
+        if (used + separator + length + 1 > sizeof joined) {
+            return PATH_TOO_LONG;
+        }
+        if (separator != 0) {
             joined[used++] = ':';
         }
         (void)memcpy(joined + used, dirs[i], length);
