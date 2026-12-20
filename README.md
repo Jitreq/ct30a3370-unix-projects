@@ -7,6 +7,10 @@ Small C23 projects for the CT30A3370 Unix Systems course, built with clang and x
 - `P3-Parallelzip/` - `pzip` and `punzip`, a parallel run-length compression codec
 - `common/` - shared I/O and path helpers
 
+## Demos
+
+GIF recordings and tall screenshots of the tools are in [docs/README.md](docs/README.md).
+
 ## Dev container
 
 The dev container is the recommended way to work on this repo. It needs Docker or another container runtime that Dev Containers supports on the host. The image is based on Ubuntu 24.04 and includes `clang`, `xmake`, `bats`, `clang-format`, `clangd`, `gdb`, `lldb` and `valgrind`, so you don't need to install them yourself.
