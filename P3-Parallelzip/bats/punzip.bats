@@ -163,3 +163,11 @@ load test_helper
     [ "$status" -eq 5 ]
     [ "$output" = "punzip: read failed" ]
 }
+
+@test "reports a write error when the output pipe closes" {
+    head -c 1048576 /dev/urandom > "$TMP/in.bin"
+    "$BIN" "$TMP/in.bin" > "$TMP/in.z"
+    run bash -c '"$1" "$2" | head -c 1 >/dev/null; exit "${PIPESTATUS[0]}"' _ "$BIN_PUNZIP" "$TMP/in.z"
+    [ "$status" -eq 4 ]
+    [ "$output" = "punzip: write failed" ]
+}

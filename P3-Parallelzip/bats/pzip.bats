@@ -375,3 +375,10 @@ load test_helper
     printf 'aabb' > "$TMP/expected.bin"
     cmp "$TMP/out.bin" "$TMP/expected.bin"
 }
+
+@test "reports a write error when the output pipe closes" {
+    head -c 1048576 /dev/urandom > "$TMP/in.bin"
+    run bash -c '"$1" "$2" | head -c 1 >/dev/null; exit "${PIPESTATUS[0]}"' _ "$BIN" "$TMP/in.bin"
+    [ "$status" -eq 4 ]
+    [ "$output" = "pzip: write failed" ]
+}

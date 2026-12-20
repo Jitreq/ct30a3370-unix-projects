@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <common.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -187,10 +188,14 @@ static void validate_input(const char *path) {
 }
 
 int main(int argc, char *argv[]) {
-    Options opts = parse_cli(argc, argv, "punzip");
+    Options opts;
     int output = STDOUT_FILENO;
     bool close_output = false;
-    bool stdout_output = output_is_stdout(opts.output);
+    bool stdout_output;
+
+    (void)signal(SIGPIPE, SIG_IGN);
+    opts = parse_cli(argc, argv, "punzip");
+    stdout_output = output_is_stdout(opts.output);
 
     /* Refuse -o equal to an input before truncating anything. */
     if (!stdout_output) {

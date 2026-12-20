@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <fts.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -274,13 +275,17 @@ static void encode_input(const PzipInput *input, PzipState *state) {
 }
 
 int main(int argc, char *argv[]) {
-    Options opts = parse_cli(argc, argv, "pzip");
+    Options opts;
     InputList inputs = {0};
     ValidateContext check = {false, {0}, &inputs};
     PzipState state = {0};
     int output = STDOUT_FILENO;
     bool close_output = false;
-    bool stdout_output = output_is_stdout(opts.output);
+    bool stdout_output;
+
+    (void)signal(SIGPIPE, SIG_IGN);
+    opts = parse_cli(argc, argv, "pzip");
+    stdout_output = output_is_stdout(opts.output);
 
     /* Check all inputs before opening/truncating the output. */
     if (!stdout_output && stat(opts.output, &check.output_stat) == 0) {
