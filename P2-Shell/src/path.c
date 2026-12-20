@@ -1,8 +1,10 @@
 #include "path.h"
 
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 /* Search path is a colon-separated string in fixed storage. */
@@ -39,6 +41,12 @@ PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
     return PATH_OK;
 }
 
+static bool is_executable(const char *path) {
+    struct stat info;
+
+    return stat(path, &info) == 0 && !S_ISDIR(info.st_mode) && access(path, X_OK) == 0;
+}
+
 /* Names containing / skip PATH lookup. Result lands in caller buffer. */
 bool path_resolve(const ShellPath *path, const char *name, char *buffer, size_t size) {
     const char *cursor;
@@ -47,10 +55,6 @@ bool path_resolve(const ShellPath *path, const char *name, char *buffer, size_t 
     assert(name != NULL);
     assert(buffer != NULL);
     assert(size > 0);
-    if (path->dirs[0] == '\0') {
-        return false;
-    }
-    cursor = path->dirs;
     if (strchr(name, '/') != NULL) {
         size_t length = strlen(name) + 1;
 
@@ -58,8 +62,12 @@ bool path_resolve(const ShellPath *path, const char *name, char *buffer, size_t 
             return false;
         }
         (void)memcpy(buffer, name, length);
-        return access(buffer, X_OK) == 0;
+        return is_executable(buffer);
     }
+    if (path->dirs[0] == '\0') {
+        return false;
+    }
+    cursor = path->dirs;
 
     /* Try each colon-separated directory in order. */
     while (*cursor != '\0') {
@@ -67,7 +75,7 @@ bool path_resolve(const ShellPath *path, const char *name, char *buffer, size_t 
         size_t length = end != NULL ? (size_t)(end - cursor) : strlen(cursor);
         int written = snprintf(buffer, size, "%.*s/%s", (int)length, cursor, name);
 
-        if (length > 0 && written > 0 && (size_t)written < size && access(buffer, X_OK) == 0) {
+        if (length > 0 && written > 0 && (size_t)written < size && is_executable(buffer)) {
             return true;
         }
         if (end == NULL) {

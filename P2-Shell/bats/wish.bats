@@ -105,13 +105,13 @@ load test_helper
     ! grep -qx "not found" <<< "$output"
 }
 
-@test "an empty path disables external commands" {
-    make_script "$TMP/script.sh" 'echo no'
+@test "an empty path disables lookup but keeps explicit commands" {
+    make_script "$TMP/script.sh" 'echo explicit'
     printf 'path\necho no\n%s/script.sh\nexit\n' "$TMP" > "$TMP/batch.txt"
     run "$BIN" "$TMP/batch.txt"
     [ "$status" -eq 0 ]
     [[ "$output" == *"wish: command not found: echo"* ]]
-    [[ "$output" == *"wish: command not found: $TMP/script.sh"* ]]
+    [[ "$output" == *"explicit"* ]]
     ! grep -qx "no" <<< "$output"
 }
 
@@ -291,4 +291,14 @@ EOF
     [ "$status" -eq 0 ]
     [ "$output" = "ok" ]
     [ ! -s "$TMP/out.txt" ]
+}
+
+@test "does not treat directories as commands" {
+    mkdir -p "$TMP/bin/dircmd"
+    printf 'path %s\ndircmd\n%s/dircmd\nexit\n' "$TMP/bin" "$TMP/bin" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"wish: command not found: dircmd"* ]]
+    [[ "$output" == *"wish: command not found: $TMP/bin/dircmd"* ]]
+    [[ "$output" != *"cannot execute"* ]]
 }
