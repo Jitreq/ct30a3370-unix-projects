@@ -121,8 +121,15 @@ static bool walk_directory(char *path, VisitFn visit, void *context) {
     if (tree == NULL) {
         return false;
     }
-    errno = 0;
-    while ((entry = fts_read(tree)) != NULL) {
+    for (;;) {
+        errno = 0;
+        entry = fts_read(tree);
+        if (entry == NULL) {
+            if (errno != 0) {
+                ok = false;
+            }
+            break;
+        }
         if (entry->fts_info == FTS_DNR || entry->fts_info == FTS_ERR || entry->fts_info == FTS_NS) {
             ok = false;
             break;
@@ -145,9 +152,6 @@ static bool walk_directory(char *path, VisitFn visit, void *context) {
             ok = false;
             break;
         }
-    }
-    if (entry == NULL && errno != 0) {
-        ok = false;
     }
     (void)fts_close(tree);
     return ok;
