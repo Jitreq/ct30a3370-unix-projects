@@ -372,3 +372,12 @@ EOF
     [[ "$output" == *"wish: too many parallel commands"* ]]
     [[ "$output" == *"after"* ]]
 }
+
+@test "empty path entries search the current directory" {
+    make_script "$TMP/cwdcmd" 'echo cwd-found'
+    printf 'cd %s\npath :/bin\ncwdcmd\npath /bin:\ncwdcmd\nexit\n' "$TMP" > "$TMP/batch.txt"
+    run "$BIN" "$TMP/batch.txt"
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "cwd-found" ]
+    [ "${lines[1]}" = "cwd-found" ]
+}

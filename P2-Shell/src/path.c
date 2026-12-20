@@ -73,13 +73,19 @@ bool path_resolve(const ShellPath *path, const char *name, char *buffer, size_t 
     }
     cursor = path->dirs;
 
-    /* Try each colon-separated directory in order. */
-    while (*cursor != '\0') {
+    /* Try each colon-separated directory in order; empty entries mean cwd. */
+    cursor = path->dirs;
+    for (;;) {
         const char *end = strchr(cursor, ':');
         size_t length = end != NULL ? (size_t)(end - cursor) : strlen(cursor);
-        int written = snprintf(buffer, size, "%.*s/%s", (int)length, cursor, name);
+        int written;
 
-        if (length > 0 && written > 0 && (size_t)written < size && is_executable(buffer)) {
+        if (length == 0) {
+            written = snprintf(buffer, size, "./%s", name);
+        } else {
+            written = snprintf(buffer, size, "%.*s/%s", (int)length, cursor, name);
+        }
+        if (written > 0 && (size_t)written < size && is_executable(buffer)) {
             return true;
         }
         if (end == NULL) {
