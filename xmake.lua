@@ -24,6 +24,10 @@ rule("project.c")
         target:set("toolset.ld", "clang")
     end)
 
+local function shell_quote(value)
+    return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
 local function write_valgrind_wrapper(os_mod, io_mod, path_mod, root, name, binary)
     local dir = path_mod.join(root, "build", "valgrind")
     local wrapper = path_mod.join(dir, name)
@@ -35,7 +39,7 @@ local function write_valgrind_wrapper(os_mod, io_mod, path_mod, root, name, bina
     io_mod.writefile(wrapper, string.format([[
 #!/bin/sh
 exec /usr/bin/valgrind --quiet --error-exitcode=99 --leak-check=full --errors-for-leak-kinds=definite,indirect,possible --child-silent-after-fork=yes -- %s "$@"
-]], binary))
+]], shell_quote(binary)))
     os_mod.execv("chmod", {"+x", wrapper})
     return wrapper
 end
