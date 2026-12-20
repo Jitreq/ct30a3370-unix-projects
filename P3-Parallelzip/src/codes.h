@@ -1,6 +1,7 @@
 #ifndef CODES_H
 #define CODES_H
 
+/* Shared by pzip and punzip; ERROR_FORMAT covers punzip archive errors. */
 typedef enum ErrorCode {
     SUCCESS = 0,
     ERROR_INVALID_ARGUMENTS = 1,
