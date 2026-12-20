@@ -7,6 +7,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+_Static_assert(PATH_BUFFER_SIZE >= MAX_PATH_DIRS * MAX_PATH_LENGTH + MAX_PATH_DIRS,
+               "path buffer must hold the largest valid search path");
+
 /* Search path is a colon-separated string in fixed storage. */
 void path_init(ShellPath *path) {
     assert(path != NULL);
@@ -29,9 +32,6 @@ PathStatus path_set(ShellPath *path, char *const dirs[], size_t count) {
 
         if (length > (size_t)MAX_PATH_LENGTH) {
             return PATH_ENTRY_TOO_LONG;
-        }
-        if (used + separator + length + 1 > sizeof joined) {
-            return PATH_TOO_LONG;
         }
         if (separator != 0) {
             joined[used++] = ':';

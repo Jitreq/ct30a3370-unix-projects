@@ -57,8 +57,6 @@ static bool run_builtin(ShellPath *path, const Command *command, bool *exit_requ
             error_report(ERR_PATH_TOO_MANY, NULL);
         } else if (status == PATH_ENTRY_TOO_LONG) {
             error_report(ERR_PATH_TOO_LONG, NULL);
-        } else if (status == PATH_TOO_LONG) {
-            error_report(ERR_PATH_TOTAL_TOO_LONG, NULL);
         }
         return true;
     }
