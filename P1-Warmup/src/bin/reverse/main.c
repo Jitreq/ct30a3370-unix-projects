@@ -61,8 +61,11 @@ static off_t prepare_input(FILE **input_ptr) {
     assert(input_ptr != NULL);
     input = *input_ptr;
     assert(input != NULL);
-    size = fseeko(input, 0, SEEK_END) == 0 ? ftello(input) : -1;
-    if (size >= 0) {
+    if (fseeko(input, 0, SEEK_END) == 0) {
+        size = ftello(input);
+        if (size < 0) {
+            fatal_read();
+        }
         return size;
     }
     /* The failed seek may have set stdio's error flag. */
@@ -86,8 +89,8 @@ static off_t prepare_input(FILE **input_ptr) {
     if (ferror(input)) {
         fatal_read();
     }
-    if (input != stdin) {
-        (void)fclose(input);
+    if (input != stdin && fclose(input) != 0) {
+        fatal_read();
     }
     input = spool;
     if (fflush(spool) != 0 || fseeko(input, 0, SEEK_END) != 0) {
@@ -107,8 +110,8 @@ static void finish_stream(FILE *input, FILE *output) {
     if (fflush(output) != 0) {
         fatal_write();
     }
-    if (input != stdin) {
-        (void)fclose(input);
+    if (input != stdin && fclose(input) != 0) {
+        fatal_read();
     }
     if (output != stdout && fclose(output) != 0) {
         fatal_write();
